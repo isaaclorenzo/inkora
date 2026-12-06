@@ -123,10 +123,12 @@ pub(crate) enum Gesto {
     },
     /// Arrastre que selecciona letras del texto en edición.
     TextoSeleccion,
-    /// Ctrl + arrastre: mueve el texto en edición.
+    /// Ctrl + arrastre (o arrastre del globo): mueve el texto en edición.
     TextoMover {
         ultimo: (f64, f64),
     },
+    /// Arrastre de la punta de la cola del globo.
+    TextoCola,
     Recorte {
         agarre: crate::recorte_ui::AgarreRecorte,
         inicio: (f64, f64),
@@ -191,6 +193,8 @@ pub(crate) struct Activa {
     pub(crate) recuperables: Vec<inkora_io::Recuperable>,
     pub(crate) titulo_actual: String,
     pub(crate) fuentes_ui: crate::texto_ui::SelectorFuentes,
+    /// Estilo elegido para las onomatopeyas.
+    pub(crate) estilo_sfx: usize,
     pub(crate) pagina_inicio: crate::inicio_ui::Inicio,
     /// Fallos recientes atrapados (para no quedarse en un bucle de errores).
     pub(crate) fallos: Vec<Instant>,
@@ -552,6 +556,7 @@ impl Activa {
             recuperables: crate::archivo::recuperables(),
             titulo_actual: String::new(),
             fuentes_ui: Default::default(),
+            estilo_sfx: 0,
             pagina_inicio: Default::default(),
             fallos: Vec::new(),
         };
@@ -984,9 +989,10 @@ impl Activa {
                 self.lienzo.vista.rotar_en(a - previo, c);
             }
             Gesto::Cuentagotas => self.cuentagotas(v),
-            Gesto::TextoNuevo { .. } | Gesto::TextoSeleccion | Gesto::TextoMover { .. } => {
-                self.texto_mover(doc)
-            }
+            Gesto::TextoNuevo { .. }
+            | Gesto::TextoSeleccion
+            | Gesto::TextoMover { .. }
+            | Gesto::TextoCola => self.texto_mover(doc),
             Gesto::Recorte { .. } => self.recorte_mover(doc),
             Gesto::Marco { inicio, fin, .. } => {
                 let mut f = doc;

@@ -350,6 +350,12 @@ impl Herramientas {
         self.recientes.truncate(24);
     }
 
+    /// Hace `c` el color principal (y lo apunta en los recientes).
+    pub fn poner_color(&mut self, c: Color) {
+        self.color = c;
+        self.usar_color(c);
+    }
+
     pub fn intercambiar_colores(&mut self) {
         std::mem::swap(&mut self.color, &mut self.color_secundario);
     }

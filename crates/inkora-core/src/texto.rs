@@ -37,6 +37,102 @@ impl Alineacion {
     }
 }
 
+/// Forma de un globo de diálogo.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum FormaGlobo {
+    /// El bocadillo clásico.
+    #[default]
+    Ovalado,
+    /// Pensamiento: nube con burbujas en lugar de cola.
+    Nube,
+    /// Grito: borde de picos.
+    Grito,
+    /// Susurro: borde discontinuo.
+    Susurro,
+    /// Rectángulo de esquinas redondeadas (webtoon).
+    Redondeado,
+    /// Cartela del narrador: rectángulo sin cola.
+    Cartela,
+    /// Voz de una máquina, radio o teléfono: borde en zigzag.
+    Electrico,
+}
+
+impl FormaGlobo {
+    pub const TODAS: [FormaGlobo; 7] = [
+        Self::Ovalado,
+        Self::Nube,
+        Self::Grito,
+        Self::Susurro,
+        Self::Redondeado,
+        Self::Cartela,
+        Self::Electrico,
+    ];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Ovalado => "ovalado",
+            Self::Nube => "nube",
+            Self::Grito => "grito",
+            Self::Susurro => "susurro",
+            Self::Redondeado => "redondeado",
+            Self::Cartela => "cartela",
+            Self::Electrico => "electrico",
+        }
+    }
+
+    pub fn desde_id(s: &str) -> Self {
+        Self::TODAS
+            .into_iter()
+            .find(|a| a.id() == s)
+            .unwrap_or_default()
+    }
+
+    pub fn nombre(self) -> &'static str {
+        match self {
+            Self::Ovalado => "Diálogo",
+            Self::Nube => "Pensamiento",
+            Self::Grito => "Grito",
+            Self::Susurro => "Susurro",
+            Self::Redondeado => "Webtoon",
+            Self::Cartela => "Cartela",
+            Self::Electrico => "Radio / máquina",
+        }
+    }
+
+    /// Lleva cola al crearse.
+    pub fn con_cola(self) -> bool {
+        self != Self::Cartela
+    }
+}
+
+/// Globo de diálogo alrededor de un texto. Se ajusta solo al texto: crece
+/// mientras se escribe.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Globo {
+    pub forma: FormaGlobo,
+    /// Punta de la cola, relativa a la posición del texto (`x`, `y`).
+    pub cola: Option<(f32, f32)>,
+    /// Grosor del borde en píxeles.
+    pub grosor: f32,
+    pub borde: Color,
+    pub relleno: Color,
+    /// Espacio entre el texto y el borde, en veces el tamaño de la letra.
+    pub holgura: f32,
+}
+
+impl Default for Globo {
+    fn default() -> Self {
+        Self {
+            forma: FormaGlobo::Ovalado,
+            cola: None,
+            grosor: 4.0,
+            borde: Color::BLACK,
+            relleno: Color::WHITE,
+            holgura: 0.6,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Texto {
     pub contenido: String,
@@ -63,6 +159,12 @@ pub struct Texto {
     /// Grosor del contorno en píxeles (0: sin contorno).
     pub contorno: f32,
     pub color_contorno: Color,
+    /// Relieve de las letras (onomatopeyas en 3D): desplazamiento en
+    /// píxeles hacia abajo a la derecha (0: sin relieve).
+    pub relieve: f32,
+    pub color_relieve: Color,
+    /// Globo de diálogo alrededor del texto.
+    pub globo: Option<Globo>,
 }
 
 impl Default for Texto {
@@ -83,6 +185,9 @@ impl Default for Texto {
             y: 0.0,
             contorno: 0.0,
             color_contorno: Color::WHITE,
+            relieve: 0.0,
+            color_relieve: Color::BLACK,
+            globo: None,
         }
     }
 }
@@ -118,6 +223,12 @@ impl Texto {
             tam: self.tam * s,
             caja: self.caja.map(|c| c * s),
             contorno: self.contorno * s,
+            relieve: self.relieve * s,
+            globo: self.globo.as_ref().map(|g| Globo {
+                cola: g.cola.map(|(cx, cy)| (cx * s, cy * s)),
+                grosor: g.grosor * s,
+                ..g.clone()
+            }),
             ..self.clone()
         })
     }

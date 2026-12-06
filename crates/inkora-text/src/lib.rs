@@ -9,11 +9,13 @@
 
 mod dibujo;
 mod fuentes;
+mod globo;
 pub mod google;
 mod maqueta;
 
 pub use dibujo::{Lienzo, dibujar, muestra};
 pub use fuentes::{Familia, Fuentes, Origen};
+pub use globo::{GeometriaGlobo, geometria as geometria_globo};
 pub use maqueta::{Glifo, Linea, Maqueta, maquetar};
 
 /// Categorías de las familias, en el orden del selector.

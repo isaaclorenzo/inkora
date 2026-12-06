@@ -16,6 +16,7 @@ mod inicio_ui;
 mod interfaz;
 mod lienzo;
 mod manga_ui;
+mod onomatopeyas;
 mod paneles;
 mod preferencias;
 #[cfg(test)]

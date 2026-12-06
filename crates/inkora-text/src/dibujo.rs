@@ -201,56 +201,98 @@ fn engrosar(l: &Lienzo, r: f32) -> Lienzo {
     e
 }
 
+/// Pinta `color` con la cobertura `l` (desplazada `d` píxeles) encima de
+/// lo que ya hay en `grid`.
+fn sobre(grid: &mut TileGrid, l: &Lienzo, color: Color) {
+    if color.a <= 0.0 {
+        return;
+    }
+    let c = [
+        color.r * color.a,
+        color.g * color.a,
+        color.b * color.a,
+        color.a,
+    ];
+    for y in 0..l.h {
+        for x in 0..l.w {
+            let a = l.alfa[y * l.w + x];
+            if a == 0 {
+                continue;
+            }
+            let a = a as f32 / 255.0;
+            let (px, py) = (l.x0 + x as i32, l.y0 + y as i32);
+            let tc = TileCoord::of_pixel(px, py);
+            let (tx, ty) = tc.origin();
+            let tile = grid.tile_mut(tc);
+            let d = tile.get(px - tx, py - ty);
+            let fuente = c.map(|v| v * a);
+            let mut p = [0u8; 4];
+            for k in 0..4 {
+                let v = fuente[k] + d[k] as f32 / 255.0 * (1.0 - fuente[3]);
+                p[k] = (v * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+            }
+            tile.set(px - tx, py - ty, p);
+        }
+    }
+}
+
+/// La cobertura `l` estirada en diagonal `n` píxeles (relieve en 3D).
+fn extruir(l: &Lienzo, n: usize) -> Lienzo {
+    let (w, h) = (l.w + n, l.h + n);
+    let mut alfa = vec![0u8; w * h];
+    for k in 1..=n {
+        for y in 0..l.h {
+            let o = (y + k) * w + k;
+            for (d, &s) in alfa[o..o + l.w]
+                .iter_mut()
+                .zip(&l.alfa[y * l.w..(y + 1) * l.w])
+            {
+                *d = (*d).max(s);
+            }
+        }
+    }
+    Lienzo {
+        x0: l.x0,
+        y0: l.y0,
+        w,
+        h,
+        alfa,
+    }
+}
+
 /// Dibuja el texto como tiles RGBA premultiplicados. Devuelve también la
-/// maqueta (para el cursor y la caja).
+/// maqueta (para el cursor y la caja). Por orden: globo, relieve,
+/// contorno y letras.
 pub fn dibujar(f: &mut Fuentes, t: &Texto) -> (TileGrid, Maqueta) {
-    let m = maquetar(f, t);
+    let mut m = maquetar(f, t);
+    let mut grid = TileGrid::new();
+    if let Some(g) = &t.globo
+        && let Some(geo) = crate::globo::geometria(t, m.caja)
+    {
+        if let Some((relleno, borde)) = crate::globo::coberturas(&geo, g.grosor, LADO_MAX) {
+            sobre(&mut grid, &borde, g.borde);
+            sobre(&mut grid, &relleno, g.relleno);
+        }
+        m.globo = Some(geo);
+    }
     let mut relleno = cobertura(f, &m);
     if m.negrita_falsa {
         relleno = engrosar(&relleno, (t.tam * 0.03).max(0.6));
     }
-    let contorno = t.contorno.clamp(0.0, 500.0);
-    let mut grid = TileGrid::new();
     if relleno.vacio() {
         return (grid, m);
     }
+    let contorno = t.contorno.clamp(0.0, 500.0);
     let fuera = (contorno > 0.0).then(|| engrosar(&relleno, contorno));
-    // El relleno se lleva al marco del contorno (que es mayor) si lo hay.
-    let base = fuera.as_ref().map_or(0, |e| (relleno.x0 - e.x0) as usize);
-    let marco = fuera.clone().unwrap_or_else(|| relleno.clone());
-    let premul = |c: Color| [c.r * c.a, c.g * c.a, c.b * c.a, c.a];
-    let cf = premul(t.color);
-    let co = premul(t.color_contorno);
-    for y in 0..marco.h {
-        for x in 0..marco.w {
-            let (rx, ry) = (x as isize - base as isize, y as isize - base as isize);
-            let af = if rx >= 0 && ry >= 0 && (rx as usize) < relleno.w && (ry as usize) < relleno.h
-            {
-                relleno.alfa[ry as usize * relleno.w + rx as usize] as f32 / 255.0
-            } else {
-                0.0
-            };
-            let ao = fuera
-                .as_ref()
-                .map_or(0.0, |e| e.alfa[y * e.w + x] as f32 / 255.0);
-            if af == 0.0 && ao == 0.0 {
-                continue;
-            }
-            // Relleno sobre contorno.
-            let mut p = [0u8; 4];
-            for k in 0..4 {
-                let v = cf[k] * af + co[k] * ao * (1.0 - af * cf[3]);
-                p[k] = (v * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
-            }
-            if p[3] == 0 {
-                continue;
-            }
-            let (px, py) = (marco.x0 + x as i32, marco.y0 + y as i32);
-            let c = TileCoord::of_pixel(px, py);
-            let (tx, ty) = c.origin();
-            grid.tile_mut(c).set(px - tx, py - ty, p);
-        }
+    let marco = fuera.as_ref().unwrap_or(&relleno);
+    let relieve = t.relieve.clamp(0.0, 500.0).round() as usize;
+    if relieve > 0 {
+        sobre(&mut grid, &extruir(marco, relieve), t.color_relieve);
     }
+    if let Some(e) = &fuera {
+        sobre(&mut grid, e, t.color_contorno);
+    }
+    sobre(&mut grid, &relleno, t.color);
     (grid, m)
 }
 

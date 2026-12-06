@@ -13,3 +13,6 @@ serde_json.workspace = true
 log.workspace = true
 anyhow.workspace = true
 ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier", "gzip"] }
+
+[dev-dependencies]
+image.workspace = true

@@ -568,6 +568,18 @@ fn texto_nuevo(l: &mut Lienzo, az: &mut Azar, w: i32, h: i32) {
         if az.hasta(2) == 0 {
             t.caja = Some(10.0 + az.f() * 80.0);
         }
+        if az.hasta(3) == 0 {
+            t.relieve = az.f() * 5.0;
+        }
+        if az.hasta(2) == 0 {
+            let formas = inkora_core::FormaGlobo::TODAS;
+            t.globo = Some(inkora_core::Globo {
+                forma: formas[az.hasta(formas.len())],
+                cola: (az.hasta(3) != 0).then(|| ((az.f() - 0.5) * 300.0, (az.f() - 0.3) * 300.0)),
+                grosor: az.f() * 6.0,
+                ..Default::default()
+            });
+        }
         if l.editar_texto(None, t) {
             if let Some(e) = l.texto.as_mut() {
                 e.insertar(["¡Pum!", "ドン", "Hola\nmundo", "ok"][az.hasta(4)]);

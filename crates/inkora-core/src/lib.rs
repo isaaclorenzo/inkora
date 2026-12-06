@@ -28,7 +28,7 @@ pub use grid::TileGrid;
 pub use history::{Affected, DocState, Edit, History, LayerProps, TileChange};
 pub use mask::{Mask, MaskOp};
 pub use rect::IRect;
-pub use texto::{Alineacion, Texto};
+pub use texto::{Alineacion, FormaGlobo, Globo, Texto};
 pub use tile::{TILE, TILE_PIXELS, Tile, TileCoord, TileRef};
 pub use transform::{Afin, Interpolacion};
 pub use vista::Vista;

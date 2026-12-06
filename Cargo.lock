@@ -1305,6 +1305,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "cosmic-text",
+ "image",
  "inkora-core",
  "log",
  "serde_json",

@@ -11,7 +11,7 @@ use std::sync::mpsc;
 use std::time::Instant;
 
 use egui::{Color32, Pos2, RichText, Stroke};
-use inkora_core::{Alineacion, Texto};
+use inkora_core::{Alineacion, FormaGlobo, Globo, Texto};
 
 use crate::app::{Activa, Gesto};
 use crate::comandos::Comando;
@@ -105,6 +105,24 @@ fn copiar_estilo(dst: &mut Texto, src: &Texto) {
     dst.vertical = src.vertical;
     dst.contorno = src.contorno;
     dst.color_contorno = src.color_contorno;
+    dst.relieve = src.relieve;
+    dst.color_relieve = src.color_relieve;
+    // El globo se copia, pero la cola de un globo que ya existe se queda
+    // donde estaba (salvo que se quite o se ponga).
+    let cola = match (&dst.globo, &src.globo) {
+        (Some(d), Some(s)) if d.cola.is_some() == s.cola.is_some() => d.cola,
+        (_, Some(s)) => s.cola,
+        _ => None,
+    };
+    dst.globo = src.globo.clone().map(|mut g| {
+        g.cola = cola;
+        g
+    });
+}
+
+/// Punta de la cola de un globo nuevo, relativa a la posición del texto.
+pub(crate) fn cola_por_defecto(tam: f32) -> (f32, f32) {
+    (-0.3 * tam, 4.5 * tam)
 }
 
 fn texto_muestra(categoria: &str, familia: &str) -> String {
@@ -133,7 +151,7 @@ impl Activa {
     fn aplicar_estilo(&mut self, nuevo: &Texto) {
         copiar_estilo(&mut self.herramientas.texto, nuevo);
         if self.herramientas.color != nuevo.color {
-            self.herramientas.usar_color(nuevo.color);
+            self.herramientas.poner_color(nuevo.color);
         }
         if let Some(e) = self.lienzo.texto.as_mut() {
             copiar_estilo(&mut e.texto, nuevo);
@@ -211,43 +229,59 @@ impl Activa {
         ui.toggle_value(&mut t.vertical, format!("{} Vertical", ic::ARROW_DOWN))
             .on_hover_text("Escritura vertical, en columnas de derecha a izquierda (manga)");
         ui.separator();
-        ui.label("Interlineado");
-        ui.add(
-            egui::DragValue::new(&mut t.interlineado)
-                .range(0.5..=4.0)
-                .speed(0.01)
-                .max_decimals(2),
-        );
-        ui.label("Espaciado");
-        ui.add(
-            egui::DragValue::new(&mut t.espaciado)
-                .range(-0.5..=2.0)
-                .speed(0.005)
-                .max_decimals(3),
-        );
-        ui.separator();
-        ui.label("Contorno");
-        ui.add(
-            egui::DragValue::new(&mut t.contorno)
-                .range(0.0..=200.0)
-                .speed(0.2)
-                .max_decimals(1)
-                .suffix(" px"),
-        )
-        .on_hover_text("Borde alrededor de las letras (típico de las onomatopeyas)");
-        let mut c = a_color32(t.color_contorno);
-        if egui::color_picker::color_edit_button_srgba(
-            ui,
-            &mut c,
-            egui::color_picker::Alpha::Opaque,
-        )
-        .changed()
-        {
-            t.color_contorno = de_color32(c);
-        }
+        menu_fijo(ui, format!("{} Párrafo", ic::TEXTBOX), |ui| {
+            egui::Grid::new("parrafo").num_columns(2).show(ui, |ui| {
+                ui.label("Interlineado");
+                ui.add(
+                    egui::DragValue::new(&mut t.interlineado)
+                        .range(0.5..=4.0)
+                        .speed(0.01)
+                        .max_decimals(2),
+                );
+                ui.end_row();
+                ui.label("Espaciado");
+                ui.add(
+                    egui::DragValue::new(&mut t.espaciado)
+                        .range(-0.5..=2.0)
+                        .speed(0.005)
+                        .max_decimals(3),
+                );
+                ui.end_row();
+            });
+        })
+        .on_hover_text("Interlineado y espacio entre letras");
+        menu_fijo(ui, format!("{} Efectos", ic::SPARKLE), |ui| {
+            egui::Grid::new("efectos").num_columns(3).show(ui, |ui| {
+                ui.label("Contorno");
+                ui.add(
+                    egui::DragValue::new(&mut t.contorno)
+                        .range(0.0..=200.0)
+                        .speed(0.2)
+                        .max_decimals(1)
+                        .suffix(" px"),
+                )
+                .on_hover_text("Borde alrededor de las letras");
+                boton_color(ui, &mut t.color_contorno);
+                ui.end_row();
+                ui.label("Relieve");
+                ui.add(
+                    egui::DragValue::new(&mut t.relieve)
+                        .range(0.0..=200.0)
+                        .speed(0.2)
+                        .max_decimals(0)
+                        .suffix(" px"),
+                )
+                .on_hover_text("Letras en 3D: sombra sólida hacia abajo a la derecha");
+                boton_color(ui, &mut t.color_relieve);
+                ui.end_row();
+            });
+        })
+        .on_hover_text("Contorno y relieve de las letras");
+        menu_globo(ui, &mut t);
         if t != antes {
             self.aplicar_estilo(&t);
         }
+        self.menu_onomatopeyas(ui);
         if self.lienzo.texto.is_some() {
             ui.separator();
             if ui
@@ -261,7 +295,11 @@ impl Activa {
                 self.lienzo.cancelar_texto();
             }
         } else {
-            ui.weak("Clic: texto · Arrastrar: caja de texto · Clic en un texto: editarlo");
+            ui.weak("Clic: texto · Arrastrar: caja · Clic en un texto: editarlo")
+                .on_hover_text(
+                    "Con un globo, arrastra el punto de la cola para orientarla \
+                     y arrastra el globo para moverlo.",
+                );
         }
     }
 
@@ -275,6 +313,12 @@ impl Activa {
             if ctrl {
                 return Some(Gesto::TextoMover { ultimo: doc });
             }
+            let globo = e.maqueta.globo.as_ref();
+            if let Some(q) = globo.and_then(|g| g.punta)
+                && (q.0 - p.0).hypot(q.1 - p.1) <= margen * 1.4
+            {
+                return Some(Gesto::TextoCola);
+            }
             let [x0, y0, x1, y1] = e.maqueta.caja;
             let dentro = p.0 >= x0 - margen
                 && p.0 <= x1 + margen
@@ -284,6 +328,9 @@ impl Activa {
                 let b = e.maqueta.indice_en(p);
                 e.ir(b, mayus);
                 return Some(Gesto::TextoSeleccion);
+            }
+            if globo.is_some_and(|g| g.contiene(p)) {
+                return Some(Gesto::TextoMover { ultimo: doc });
             }
             // Clic fuera: se confirma (como en Photoshop).
             self.lienzo.confirmar_texto();
@@ -297,7 +344,7 @@ impl Activa {
                     let c = e.texto.color;
                     let estilo = e.texto.clone();
                     copiar_estilo(&mut self.herramientas.texto, &estilo);
-                    self.herramientas.usar_color(c);
+                    self.herramientas.poner_color(c);
                 }
                 return Some(Gesto::TextoSeleccion);
             }
@@ -321,6 +368,14 @@ impl Activa {
                 if let Some(e) = self.lienzo.texto.as_mut() {
                     let b = e.maqueta.indice_en(p);
                     e.ir(b, true);
+                }
+            }
+            Some(Gesto::TextoCola) => {
+                if let Some(e) = self.lienzo.texto.as_mut()
+                    && let Some(g) = e.texto.globo.as_mut()
+                {
+                    g.cola = Some((p.0 - e.texto.x, p.1 - e.texto.y));
+                    self.lienzo.actualizar_texto();
                 }
             }
             Some(Gesto::TextoMover { ultimo }) => {
@@ -368,6 +423,11 @@ impl Activa {
             t.x = inicio.0 as f32;
             t.y = inicio.1 as f32 - ((alto_linea - t.tam) / 2.0 + 0.8 * t.tam);
             t.caja = None;
+        }
+        if let Some(g) = t.globo.as_mut()
+            && g.cola.is_some()
+        {
+            g.cola = Some(cola_por_defecto(t.tam));
         }
         self.lienzo.editar_texto(None, t);
     }
@@ -550,6 +610,10 @@ impl Activa {
         };
         let m = &e.maqueta;
         caja(p, a_pant, m.caja, Stroke::new(1.0, acento));
+        if let Some(q) = m.globo.as_ref().and_then(|g| g.punta) {
+            let c = a_pant((q.0 as f64, q.1 as f64));
+            p.circle(c, 6.0, Color32::WHITE, Stroke::new(2.0, acento));
+        }
         let relleno = acento.gamma_multiply(0.35);
         for r in m.seleccion(e.cursor, e.ancla) {
             let pts = vec![
@@ -987,6 +1051,99 @@ fn crear_muestra(
 }
 
 /// Marco de una caja del documento (que puede verse girada).
+/// Menú desplegable que no se cierra al tocar lo de dentro (solo con un
+/// clic fuera o Esc): para ajustar varias cosas seguidas.
+pub(crate) fn menu_fijo(
+    ui: &mut egui::Ui,
+    etiqueta: impl Into<String>,
+    contenido: impl FnOnce(&mut egui::Ui),
+) -> egui::Response {
+    use egui::containers::menu::{MenuButton, MenuConfig};
+    let config = MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+    MenuButton::new(etiqueta.into())
+        .config(config)
+        .ui(ui, contenido)
+        .0
+}
+
+fn boton_color(ui: &mut egui::Ui, c: &mut inkora_core::Color) {
+    let mut v = a_color32(*c);
+    if egui::color_picker::color_edit_button_srgba(ui, &mut v, egui::color_picker::Alpha::Opaque)
+        .changed()
+    {
+        *c = de_color32(v);
+    }
+}
+
+fn boton_color_alfa(ui: &mut egui::Ui, c: &mut inkora_core::Color) {
+    let mut v = a_color32(*c);
+    if egui::color_picker::color_edit_button_srgba(ui, &mut v, egui::color_picker::Alpha::OnlyBlend)
+        .changed()
+    {
+        *c = de_color32(v);
+    }
+}
+
+/// Menú del globo de diálogo del texto.
+fn menu_globo(ui: &mut egui::Ui, t: &mut Texto) {
+    let nombre = t.globo.as_ref().map_or("Sin globo", |g| g.forma.nombre());
+    menu_fijo(ui, format!("{} {nombre}", ic::CHAT_CIRCLE), |ui| {
+        ui.set_min_width(230.0);
+        if ui
+            .selectable_label(t.globo.is_none(), "Sin globo")
+            .clicked()
+        {
+            t.globo = None;
+        }
+        ui.separator();
+        for forma in FormaGlobo::TODAS {
+            let elegida = t.globo.as_ref().is_some_and(|g| g.forma == forma);
+            if ui.selectable_label(elegida, forma.nombre()).clicked() {
+                match t.globo.as_mut() {
+                    Some(g) => g.forma = forma,
+                    None => {
+                        t.globo = Some(Globo {
+                            forma,
+                            cola: forma.con_cola().then(|| cola_por_defecto(t.tam)),
+                            ..Default::default()
+                        });
+                        t.alineacion = Alineacion::Centro;
+                    }
+                }
+            }
+        }
+        let Some(g) = t.globo.as_mut() else {
+            return;
+        };
+        ui.separator();
+        egui::Grid::new("globo").num_columns(2).show(ui, |ui| {
+            ui.label("Borde");
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::DragValue::new(&mut g.grosor)
+                        .range(0.0..=60.0)
+                        .speed(0.1)
+                        .max_decimals(1)
+                        .suffix(" px"),
+                );
+                boton_color(ui, &mut g.borde);
+            });
+            ui.end_row();
+            ui.label("Relleno");
+            boton_color_alfa(ui, &mut g.relleno);
+            ui.end_row();
+            ui.label("Margen");
+            ui.add(egui::Slider::new(&mut g.holgura, 0.0..=3.0).max_decimals(2));
+            ui.end_row();
+        });
+        let mut cola = g.cola.is_some();
+        if ui.checkbox(&mut cola, "Cola").changed() {
+            g.cola = cola.then(|| cola_por_defecto(t.tam));
+        }
+    })
+    .on_hover_text("Globo de diálogo alrededor del texto");
+}
+
 fn caja(p: &egui::Painter, a_pant: &impl Fn((f64, f64)) -> Pos2, r: [f32; 4], s: Stroke) {
     let [x0, y0, x1, y1] = r.map(|v| v as f64);
     let a = a_pant((x0, y0));

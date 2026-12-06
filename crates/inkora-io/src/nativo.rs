@@ -17,8 +17,8 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result, anyhow, bail};
 use inkora_core::{
-    Alineacion, BlendMode, Color, Document, Guias, IRect, Layer, LayerId, LayerKind, Mesa,
-    Reference, Texto, Tile, TileCoord, TileRef,
+    Alineacion, BlendMode, Color, Document, FormaGlobo, Globo, Guias, IRect, Layer, LayerId,
+    LayerKind, Mesa, Reference, Texto, Tile, TileCoord, TileRef,
 };
 use rayon::prelude::*;
 use rusqlite::{Connection, OpenFlags, params};
@@ -272,6 +272,16 @@ fn texto_json(t: &Texto) -> String {
         "y": t.y,
         "contorno": t.contorno,
         "color_contorno": color_json(t.color_contorno),
+        "relieve": t.relieve,
+        "color_relieve": color_json(t.color_relieve),
+        "globo": t.globo.as_ref().map(|g| serde_json::json!({
+            "forma": g.forma.id(),
+            "cola": g.cola.map(|(x, y)| [x, y]),
+            "grosor": g.grosor,
+            "borde": color_json(g.borde),
+            "relleno": color_json(g.relleno),
+            "holgura": g.holgura,
+        })),
     })
     .to_string()
 }
@@ -305,6 +315,33 @@ fn texto_de_json(s: &str) -> Option<Texto> {
         y: num("y", 0.0),
         contorno: num("contorno", 0.0).max(0.0),
         color_contorno: color_de_json(&v["color_contorno"], d.color_contorno),
+        relieve: num("relieve", 0.0).clamp(0.0, 500.0),
+        color_relieve: color_de_json(&v["color_relieve"], d.color_relieve),
+        globo: globo_de_json(&v["globo"]),
+    })
+}
+
+fn globo_de_json(v: &serde_json::Value) -> Option<Globo> {
+    v.as_object()?;
+    let d = Globo::default();
+    let num = |k: &str, def: f32| {
+        v[k].as_f64()
+            .map(|x| x as f32)
+            .filter(|x| x.is_finite())
+            .unwrap_or(def)
+    };
+    let cola = v["cola"].as_array().and_then(|a| {
+        let x = a.first()?.as_f64()? as f32;
+        let y = a.get(1)?.as_f64()? as f32;
+        (x.is_finite() && y.is_finite()).then_some((x, y))
+    });
+    Some(Globo {
+        forma: FormaGlobo::desde_id(v["forma"].as_str().unwrap_or("")),
+        cola,
+        grosor: num("grosor", d.grosor).clamp(0.0, 200.0),
+        borde: color_de_json(&v["borde"], d.borde),
+        relleno: color_de_json(&v["relleno"], d.relleno),
+        holgura: num("holgura", d.holgura).clamp(0.0, 10.0),
     })
 }
 
@@ -1046,6 +1083,13 @@ mod tests {
             y: -3.0,
             contorno: 4.0,
             color_contorno: Color::WHITE,
+            relieve: 6.0,
+            color_relieve: Color::rgb(0.5, 0.0, 0.0),
+            globo: Some(Globo {
+                forma: FormaGlobo::Grito,
+                cola: Some((-40.0, 120.0)),
+                ..Default::default()
+            }),
         }));
         l.grid_mut()
             .tile_mut(TileCoord::new(0, 0))

@@ -43,6 +43,8 @@ pub struct Maqueta {
     pub caja: [f32; 4],
     /// La familia no tiene negrita: hay que engrosar al dibujar.
     pub negrita_falsa: bool,
+    /// El globo de diálogo, si lo hay (lo rellena el dibujo).
+    pub globo: Option<crate::globo::GeometriaGlobo>,
 }
 
 impl Maqueta {

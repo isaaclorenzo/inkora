@@ -34,6 +34,8 @@ arrow-bend-down-right rows columns aperture flask snowflake fire drop-half-botto
 arrow-left arrow-right arrow-up-left arrow-up-right arrow-down-left arrow-down-right
 text-align-left text-align-center text-align-right house clock-counter-clockwise grid-nine
 text-b text-italic arrows-out-simple file-dashed
+chat-circle chat-teardrop-dots chat-centered-dots megaphone speaker-high cloud-arrow-down
+rocket-launch sticker book-open seal-check confetti caret-double-down
 """.split()
 
 def main():
