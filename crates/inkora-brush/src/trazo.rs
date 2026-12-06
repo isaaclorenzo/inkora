@@ -80,15 +80,54 @@ impl Trazo {
         self.pincel.ajustes.directo()
     }
 
+    /// Limpia una muestra del lápiz: sin coordenadas válidas se descarta;
+    /// la presión y la inclinación se acotan, y los puntos muy alejados del
+    /// lienzo se acercan (un salto del controlador a miles de píxeles haría
+    /// recorrer millones de estampaciones invisibles).
+    fn sanear(&self, mut ip: InputPoint, d: &Destino) -> Option<InputPoint> {
+        if !ip.x.is_finite() || !ip.y.is_finite() {
+            return None;
+        }
+        let margen = 2048.0 + self.pincel.ajustes.size.clamp(0.0, 4096.0) * 2.0;
+        let c = d.clip;
+        ip.x = ip.x.clamp(c.x0 as f32 - margen, c.x1 as f32 + margen);
+        ip.y = ip.y.clamp(c.y0 as f32 - margen, c.y1 as f32 + margen);
+        let anterior = self.entradas.last().map_or(1.0, |q| q.pressure);
+        ip.pressure = if ip.pressure.is_finite() {
+            ip.pressure.clamp(0.0, 1.0)
+        } else {
+            anterior
+        };
+        for v in [&mut ip.tilt_x, &mut ip.tilt_y, &mut ip.rotation] {
+            if !v.is_finite() {
+                *v = 0.0;
+            }
+        }
+        if !ip.time.is_finite() {
+            ip.time = self.entradas.last().map_or(0.0, |q| q.time);
+        }
+        Some(ip)
+    }
+
     pub fn empezar(&mut self, ip: InputPoint, grid: &TileGrid, d: &Destino) {
         self.dabs.clear();
         self.entradas.clear();
+        let Some(ip) = self.sanear(ip, d) else {
+            // Empieza con la primera muestra válida.
+            return;
+        };
         self.entradas.push(ip);
         self.motor.begin(ip, &mut self.dabs);
         self.aplicar(grid, d);
     }
 
     pub fn mover(&mut self, ip: InputPoint, grid: &TileGrid, d: &Destino) {
+        let Some(ip) = self.sanear(ip, d) else {
+            return;
+        };
+        if self.entradas.is_empty() {
+            return self.empezar(ip, grid, d);
+        }
         self.dabs.clear();
         self.entradas.push(ip);
         self.motor.add(ip, &mut self.dabs);
@@ -96,6 +135,9 @@ impl Trazo {
     }
 
     pub fn terminar(&mut self, grid: &TileGrid, d: &Destino) {
+        if self.entradas.is_empty() {
+            return;
+        }
         if self.rehacer() {
             let pts = corregir(&self.entradas, self.pincel.ajustes.correccion);
             // Primera pasada en seco para conocer el largo del trazo.
@@ -418,6 +460,99 @@ mod tests {
             let img = vista_previa(&r, 160, 48, Color::BLACK);
             let tinta: u32 = img.chunks(4).filter(|px| px[3] > 20).count() as u32;
             assert!(tinta > 30, "{} no pinta nada ({tinta})", p.id);
+        }
+    }
+}
+
+#[cfg(test)]
+mod robustez {
+    //! Ningún pincel de fábrica debe colgarse ni romperse con entradas raras
+    //! del lápiz: toques sueltos, trazos sin largo, coordenadas lejanas o
+    //! valores no numéricos que a veces mandan los controladores.
+
+    use super::*;
+    use crate::biblioteca::Biblioteca;
+
+    fn pintar(r: &Resuelto, puntos: &[InputPoint]) -> TileGrid {
+        let mut grid = TileGrid::new();
+        let d = Destino {
+            color: Color::BLACK,
+            proteger_alfa: false,
+            sel: None,
+            clip: IRect::new(0, 0, 300, 200),
+        };
+        let mut t = Trazo::new(r.clone(), PressureCurve::default(), 7);
+        for (i, p) in puntos.iter().enumerate() {
+            if i == 0 {
+                t.empezar(*p, &grid, &d);
+            } else {
+                t.mover(*p, &grid, &d);
+            }
+        }
+        t.terminar(&grid, &d);
+        t.confirmar(&mut grid, &d);
+        grid
+    }
+
+    fn p(x: f32, y: f32, presion: f32, t: f64) -> InputPoint {
+        let mut q = InputPoint::new(x, y, presion);
+        q.time = t;
+        q
+    }
+
+    #[test]
+    fn todos_los_pinceles_aguantan_entradas_raras() {
+        let b = Biblioteca::integrada();
+        let casos: Vec<(&str, Vec<InputPoint>)> = vec![
+            ("toque", vec![p(50.0, 50.0, 0.7, 0.0)]),
+            (
+                "sin largo",
+                (0..20).map(|i| p(80.0, 80.0, 0.5, i as f64 * 0.01)).collect(),
+            ),
+            (
+                "fuera del lienzo",
+                vec![
+                    p(-5.0e5, 100.0, 1.0, 0.0),
+                    p(150.0, 100.0, 1.0, 0.01),
+                    p(9.0e5, -9.0e5, 1.0, 0.02),
+                ],
+            ),
+            (
+                "no numérico",
+                vec![
+                    p(100.0, 100.0, 0.5, 0.0),
+                    p(f32::NAN, 100.0, 0.5, 0.01),
+                    p(120.0, f32::INFINITY, f32::NAN, 0.02),
+                    p(140.0, 110.0, 2.0, 0.03),
+                    p(150.0, 120.0, -1.0, 0.03),
+                ],
+            ),
+            (
+                "tiempo hacia atrás",
+                vec![
+                    p(10.0, 10.0, 0.5, 5.0),
+                    p(60.0, 60.0, 0.5, 1.0),
+                    p(120.0, 20.0, 0.5, 1.0),
+                ],
+            ),
+        ];
+        for pincel in &b.pinceles {
+            for tam in [pincel.ajustes.size, 0.05, 900.0] {
+                let mut a = pincel.ajustes.clone();
+                a.size = tam;
+                let r = Resuelto::new(a, &b.recursos);
+                for (nombre, puntos) in &casos {
+                    let grid = pintar(&r, puntos);
+                    // Nada fuera del recorte del lienzo.
+                    for c in grid.coords() {
+                        assert!(
+                            !IRect::of_tile(c).intersect(&IRect::new(0, 0, 300, 200)).is_empty(),
+                            "{} ({nombre}, {tam}px): tile fuera del lienzo {c:?}",
+                            pincel.nombre
+                        );
+                    }
+                }
+            }
         }
     }
 }
