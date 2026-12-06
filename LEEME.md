@@ -25,9 +25,23 @@ Para usarlo sin instalar, basta con `inkora.exe` (artefacto **inkora**).
 **Lápiz y pinceles**
 - Lee Windows Ink (`WM_POINTER`) con todas las muestras intermedias, presión,
   inclinación, rotación, goma y botón lateral. Curva de presión editable.
-- Más de 75 pinceles de fábrica en 10 categorías (lápiz, tinta, rotulador,
+- 116 pinceles de fábrica en 11 categorías (lápiz, tinta, manga, rotulador,
   pintura, acuarela, aerógrafo, difuminar, textura, decoración y borrador),
   inspirados en los conjuntos de Krita, Clip Studio y GIMP.
+- **Categoría Manga** con lo que usan los mangakas: plumillas G, Maru, Saji y
+  Kabura (con entrada y salida afiladas), entintado limpio, mechones de pelo,
+  rotuladores técnicos, pincel fude, pincel seco (kasure), relleno beta,
+  corrector, tramas de puntos, líneas, cruzadas, arena y círculos (con
+  densidad por presión y raspador de trama), flores shoujo, burbujas,
+  brillos kira-kira y humo.
+- Texturas nuevas: ocho tramas (screentones) y papeles washi, kraft, grano de
+  acuarela, lino, vaquero, madera, mármol, pergamino y malla.
+- **Estabilizador** de tres tipos: *Suave* (media exponencial), *Cuerda*
+  (el trazo sigue al lápiz como tirado por un hilo, ideal para líneas
+  limpias) y *Media* (ventana gaussiana). Ajuste automático según la
+  velocidad, **corrección posterior** (alisa el trazo al soltar el lápiz) y
+  **salida afilada** (adelgaza el final aunque se levante el lápiz de golpe).
+  El trazo siempre termina donde se soltó el lápiz.
 - Editor de pinceles: punta (redonda, imagen, ángulo, aplastado), presión y
   velocidad, dispersión, variación de color, textura de papel y mezcla de
   color. Guardar cambios, restablecer o guardar como pincel nuevo.
@@ -51,6 +65,31 @@ Para usarlo sin instalar, basta con `inkora.exe` (artefacto **inkora**).
 - Ajustes: niveles, tono/saturación, equilibrio de color, desaturar,
   invertir. Filtros con vista previa: desenfoque, enfocar, ruido y mosaico.
 
+**Manga y cómic** (menú *Cómic* y panel desplegable `F7`)
+- Páginas de imprenta con sangrado, línea de acabado y marco interior:
+  manga comercial B4, A4 (acabado B5), doujinshi B5 y A5, tankōbon B6,
+  cómic americano, novela gráfica, álbum europeo, A6 y yonkoma; y formatos
+  digitales (webtoon, Tapas, tiras, storyboard y redes).
+- Viñetas en 19 distribuciones (yonkoma, 2×2, 9 viñetas, manga clásico,
+  acción en diagonal, cinematográfico, clímax…) con calles, grosor e
+  inclinación ajustables. Se ajustan al marco interior de la página.
+- Tramas en 19 preajustes (puntos de 32,5 a 85 líneas, líneas, cruzadas,
+  arena, círculos) con lineatura, ángulo y densidad; rellenan la selección.
+- Líneas de concentración y de velocidad con vista previa en vivo y nueve
+  preajustes de efecto.
+- Cada generador crea su propia capa y se puede cancelar sin dejar rastro.
+
+**Pluma y mesas de trabajo** (como en Photoshop)
+- Pluma (`P`): clic pone esquinas, arrastrar crea curvas Bézier con manecillas
+  simétricas (`Alt` las rompe), `Ctrl` mueve puntos, clic en el primer punto
+  cierra. El trazado se convierte en selección (`Ctrl+Intro`), se rellena o
+  se contornea con el pincel actual simulando presión.
+- Mesa de trabajo (`Mayús+V`): varias mesas dentro del documento, con tamaños
+  de páginas, pantallas y redes, mover y cambiar tamaño por los bordes, y
+  *Exportar mesas* para guardar cada una como PNG.
+- Guías, trazados y mesas se guardan en el `.ink` y siguen al lienzo al
+  girarlo, voltearlo o recortarlo.
+
 **Referencias**
 - Imágenes de referencia guardadas dentro del `.ink`: *Archivo → Añadir imagen
   de referencia*, `Ctrl+Mayús+V` para pegar una del portapapeles o arrastrar
@@ -71,7 +110,7 @@ Para usarlo sin instalar, basta con `inkora.exe` (artefacto **inkora**).
 - Tema oscuro, medio o claro, en grises neutros que no alteran la percepción
   del color. Escala de la interfaz, fondo del área de trabajo y cursor
   configurables.
-- Más de 75 comandos con atajos al estilo de Photoshop, todos editables en
+- Más de 110 comandos con atajos al estilo de Photoshop, todos editables en
   *Edición → Atajos de teclado* (`Ctrl+Mayús+Alt+K`).
 
 ## Atajos principales
@@ -81,6 +120,9 @@ Para usarlo sin instalar, basta con `inkora.exe` (artefacto **inkora**).
 | `B` / `E` / `G` / `Mayús+G` | Pincel / Borrador / Bote / Degradado |
 | `M` / `L` / `W` / `V` | Selección (repite: elipse) / Lazo (repite: poligonal) / Varita / Mover |
 | `I` (o `Alt` mantenido) | Cuentagotas |
+| `P` / `Mayús+V` | Pluma / Mesa de trabajo |
+| `Ctrl+Intro` | Trazado a selección (con la Pluma) |
+| `Ctrl+Alt+T` / `Ctrl+;` / `F7` | Trama / Mostrar guías de página / Panel Manga y cómic |
 | `H` / `Z` / `R` | Mano / Lupa / Girar vista |
 | `[` / `]` | Tamaño del pincel (`Mayús`: dureza) |
 | `,` / `.` | Pincel anterior / siguiente |
@@ -127,7 +169,8 @@ imágenes del asistente se regeneran con `python3 herramientas/iconos_documento.
 
 ```
 crates/
-  inkora-core/    tiles, capas, carpetas, fusión, selección, filtros, historial y vista
+  inkora-core/    tiles, capas, carpetas, fusión, selección, filtros, historial, vista,
+                  trazados Bézier y generadores de manga (tramas, viñetas, líneas)
   inkora-brush/   motor de pincel, puntas, texturas y biblioteca de pinceles
   inkora-input/   lápiz de Windows (WM_POINTER)
   inkora-render/  lienzo en la GPU (wgpu, DirectX 12)

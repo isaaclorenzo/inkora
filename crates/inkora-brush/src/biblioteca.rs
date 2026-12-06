@@ -1609,7 +1609,7 @@ mod tests {
     #[test]
     fn ids_unicos_y_recursos_existentes() {
         let b = Biblioteca::integrada();
-        assert!(b.pinceles.len() >= 70, "{}", b.pinceles.len());
+        assert!(b.pinceles.len() >= 110, "{}", b.pinceles.len());
         let mut ids = std::collections::HashSet::new();
         for p in &b.pinceles {
             assert!(ids.insert(p.id.clone()), "repetido: {}", p.id);
