@@ -3,7 +3,7 @@
 
 use egui::{Color32, RichText};
 use inkora_core::filters::Resultado;
-use inkora_core::manga::{self, Concentracion, Fila, TRAMAS, TipoTrama, Trama, Velocidad, Vinetas};
+use inkora_core::manga::{self, Concentracion, TRAMAS, TipoTrama, Trama, Velocidad, Vinetas};
 use inkora_core::{Color, Guias, IRect};
 
 use crate::app::Activa;
@@ -99,6 +99,8 @@ pub const DIGITALES: &[(&str, u32, u32, f32)] = &[
     ("Tira cómica horizontal", 3000, 1000, 300.0),
     ("Storyboard 16:9", 1920, 1080, 72.0),
     ("Viñeta para redes 1080 × 1350", 1080, 1350, 150.0),
+    ("Carrusel cuadrado 1080 × 1080", 1080, 1080, 150.0),
+    ("Historia vertical 1080 × 1920", 1080, 1920, 150.0),
 ];
 
 fn mm(v: f32, dpi: f32) -> f32 {
@@ -275,13 +277,15 @@ impl Gen {
             let m = (d.width.min(d.height) as f32 * 0.06) as i32;
             IRect::new(m, m, d.width as i32 - m, d.height as i32 - m)
         });
-        let (_, filas, incl) = lista[i].clone();
+        let pl = lista[i].clone();
+        let incl = pl.inclinacion;
         Gen::Vinetas(VinetasUi {
             distribucion: i,
             inclinacion: incl,
             v: Vinetas {
                 marco,
-                filas,
+                filas: pl.filas,
+                insertos: pl.insertos,
                 hueco_filas: mm(4.0, dpi).max(6.0),
                 hueco_columnas: mm(2.0, dpi).max(4.0),
                 grosor: mm(0.5, dpi).max(2.0),
@@ -466,14 +470,23 @@ fn controles(ui: &mut egui::Ui, g: &mut Gen, lienzo_w: f32, lienzo_h: f32) {
                 let lista = manga::distribuciones();
                 ui.label("Distribución");
                 egui::ComboBox::from_id_salt("distribucion")
-                    .selected_text(lista[u.distribucion].0)
-                    .height(360.0)
+                    .selected_text(lista[u.distribucion.min(lista.len() - 1)].nombre)
+                    .height(420.0)
                     .show_ui(ui, |ui| {
-                        for (k, (n, filas, incl)) in lista.iter().enumerate() {
-                            if ui.selectable_label(k == u.distribucion, *n).clicked() {
-                                u.distribucion = k;
-                                u.v.filas = filas.clone();
-                                u.inclinacion = *incl;
+                        for grupo in manga::GRUPOS_PLANTILLAS {
+                            ui.label(RichText::new(*grupo).small().color(tema::tenue(ui)));
+                            for (k, pl) in
+                                lista.iter().enumerate().filter(|(_, p)| p.grupo == *grupo)
+                            {
+                                if ui
+                                    .selectable_label(k == u.distribucion, pl.nombre)
+                                    .clicked()
+                                {
+                                    u.distribucion = k;
+                                    u.v.filas = pl.filas.clone();
+                                    u.v.insertos = pl.insertos.clone();
+                                    u.inclinacion = pl.inclinacion;
+                                }
                             }
                         }
                     });
@@ -696,23 +709,33 @@ impl Activa {
             .show(ui, |ui| {
                 let lista = manga::distribuciones();
                 let lado = egui::vec2(46.0, 64.0);
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
-                    for (k, (n, filas, incl)) in lista.iter().enumerate() {
-                        let (r, p) = ui.allocate_painter(lado, egui::Sense::click());
-                        let fondo = if r.hovered() {
-                            ui.visuals().selection.bg_fill
-                        } else {
-                            ui.visuals().widgets.inactive.bg_fill
-                        };
-                        p.rect_filled(r.rect, 3.0, fondo);
-                        dibujar_distribucion(&p, r.rect.shrink(5.0), filas, *incl);
-                        if r.on_hover_text(*n).clicked() {
-                            let g = Gen::vinetas(&self.lienzo, k);
-                            self.abrir_generador(g);
-                        }
-                    }
-                });
+                for grupo in manga::GRUPOS_PLANTILLAS {
+                    let n = lista.iter().filter(|p| p.grupo == *grupo).count();
+                    egui::CollapsingHeader::new(format!("{grupo}  ·  {n}"))
+                        .id_salt(("grupo_plantillas", *grupo))
+                        .default_open(*grupo == "Básicas")
+                        .show(ui, |ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+                                for (k, pl) in
+                                    lista.iter().enumerate().filter(|(_, p)| p.grupo == *grupo)
+                                {
+                                    let (r, p) = ui.allocate_painter(lado, egui::Sense::click());
+                                    let fondo = if r.hovered() {
+                                        ui.visuals().selection.bg_fill
+                                    } else {
+                                        ui.visuals().widgets.inactive.bg_fill
+                                    };
+                                    p.rect_filled(r.rect, 3.0, fondo);
+                                    dibujar_distribucion(&p, r.rect.shrink(5.0), pl, fondo);
+                                    if r.on_hover_text(pl.nombre).clicked() {
+                                        let g = Gen::vinetas(&self.lienzo, k);
+                                        self.abrir_generador(g);
+                                    }
+                                }
+                            });
+                        });
+                }
             });
     }
 
@@ -823,14 +846,15 @@ impl Activa {
 }
 
 /// Miniatura de una distribución de viñetas.
-fn dibujar_distribucion(p: &egui::Painter, r: egui::Rect, filas: &[Fila], incl: f32) {
+fn dibujar_distribucion(p: &egui::Painter, r: egui::Rect, pl: &manga::Plantilla, fondo: Color32) {
     let v = Vinetas {
         marco: IRect::new(0, 0, 100, 140),
-        filas: filas.to_vec(),
+        filas: pl.filas.clone(),
+        insertos: pl.insertos.clone(),
         hueco_filas: 6.0,
         hueco_columnas: 5.0,
         grosor: 1.0,
-        inclinacion: incl * 100.0,
+        inclinacion: pl.inclinacion * 100.0,
         rellenar_fuera: false,
         color: Color::BLACK,
     };
@@ -845,6 +869,20 @@ fn dibujar_distribucion(p: &egui::Painter, r: egui::Rect, filas: &[Fila], incl: 
             Color32::from_gray(245),
             egui::Stroke::new(1.0, Color32::from_gray(20)),
         ));
+    }
+    // Las insertadas, encima y con su calle.
+    for q in v.poligonos_insertos() {
+        let a = r.min + egui::vec2(q[0].0 * esc.x, q[0].1 * esc.y);
+        let b = r.min + egui::vec2(q[2].0 * esc.x, q[2].1 * esc.y);
+        let caja = egui::Rect::from_two_pos(a, b);
+        p.rect_filled(caja.expand(2.5), 0.0, fondo);
+        p.rect(
+            caja,
+            0.0,
+            Color32::from_gray(245),
+            egui::Stroke::new(1.0, Color32::from_gray(20)),
+            egui::StrokeKind::Middle,
+        );
     }
 }
 
