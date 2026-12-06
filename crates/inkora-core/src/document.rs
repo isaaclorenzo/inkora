@@ -112,6 +112,22 @@ pub struct Reference {
     pub rgba: Arc<Vec<u8>>,
 }
 
+/// Guías de impresión de una página: el lienzo entero es el sangrado, el
+/// acabado es donde se corta el papel y el marco, la zona segura.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Guias {
+    pub acabado: IRect,
+    pub marco: IRect,
+}
+
+/// Mesa de trabajo (como en Photoshop): una zona con nombre del lienzo que
+/// se puede exportar por separado.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mesa {
+    pub nombre: String,
+    pub rect: IRect,
+}
+
 #[derive(Clone)]
 pub struct Document {
     pub width: u32,
@@ -127,6 +143,11 @@ pub struct Document {
     /// Selección actual (`None` = todo el lienzo).
     pub selection: Option<Mask>,
     pub references: Vec<Reference>,
+    /// Guías de página (cómic y manga).
+    pub guias: Option<Guias>,
+    /// Trazados de la herramienta Pluma.
+    pub trazados: Vec<crate::trazado::Trazado>,
+    pub mesas: Vec<Mesa>,
     next_id: u64,
 }
 
@@ -141,6 +162,9 @@ impl Document {
             active: 0,
             selection: None,
             references: Vec::new(),
+            guias: None,
+            trazados: Vec::new(),
+            mesas: Vec::new(),
             next_id: 1,
         };
         let id = d.new_layer_id();

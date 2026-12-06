@@ -12,15 +12,17 @@ pub mod fill;
 pub mod filters;
 pub mod grid;
 pub mod history;
+pub mod manga;
 pub mod mask;
 pub mod rect;
 pub mod tile;
 pub mod transform;
+pub mod trazado;
 pub mod vista;
 
 pub use blend::BlendMode;
 pub use color::Color;
-pub use document::{Document, Layer, LayerId, LayerKind, Reference};
+pub use document::{Document, Guias, Layer, LayerId, LayerKind, Mesa, Reference};
 pub use grid::TileGrid;
 pub use history::{Affected, DocState, Edit, History, LayerProps, TileChange};
 pub use mask::{Mask, MaskOp};

@@ -17,7 +17,8 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result, anyhow, bail};
 use inkora_core::{
-    BlendMode, Color, Document, Layer, LayerId, LayerKind, Reference, Tile, TileCoord, TileRef,
+    BlendMode, Color, Document, Guias, IRect, Layer, LayerId, LayerKind, Mesa, Reference, Tile,
+    TileCoord, TileRef,
 };
 use rayon::prelude::*;
 use rusqlite::{Connection, OpenFlags, params};
@@ -200,6 +201,7 @@ fn escribir_capas_y_meta(c: &Connection, doc: &Document) -> Result<()> {
     poner_meta(c, "siguiente_id", &doc.next_layer_id().to_string())?;
     poner_meta(c, "dpi", &doc.dpi.to_string())?;
     poner_meta(c, "version_app", env!("CARGO_PKG_VERSION"))?;
+    poner_meta(c, "extras", &extras_json(doc))?;
 
     c.execute("DELETE FROM capas", [])?;
     let mut st = c.prepare(
@@ -315,6 +317,117 @@ fn sincronizar(c: &Connection, doc: &Document, previo: &Mapa) -> Result<Mapa> {
     Ok(nuevo)
 }
 
+fn rect_json(r: IRect) -> serde_json::Value {
+    serde_json::json!([r.x0, r.y0, r.x1, r.y1])
+}
+
+fn rect_de(v: &serde_json::Value) -> Option<IRect> {
+    let a = v.as_array()?;
+    let n = |i: usize| a.get(i)?.as_i64().map(|x| x as i32);
+    Some(IRect::new(n(0)?, n(1)?, n(2)?, n(3)?))
+}
+
+/// Guías, trazados y mesas de trabajo en JSON (lo que no son píxeles).
+fn extras_json(doc: &Document) -> String {
+    use serde_json::json;
+    let p = |q: (f32, f32)| json!([q.0, q.1]);
+    let trazados: Vec<_> = doc
+        .trazados
+        .iter()
+        .map(|t| {
+            json!({
+                "nombre": t.nombre,
+                "cerrado": t.cerrado,
+                "nodos": t.nodos.iter().map(|n| json!([p(n.p), p(n.entrada), p(n.salida)])).collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    let mesas: Vec<_> = doc
+        .mesas
+        .iter()
+        .map(|m| json!({"nombre": m.nombre, "rect": rect_json(m.rect)}))
+        .collect();
+    json!({
+        "guias": doc.guias.map(|g| json!({"acabado": rect_json(g.acabado), "marco": rect_json(g.marco)})),
+        "trazados": trazados,
+        "mesas": mesas,
+    })
+    .to_string()
+}
+
+fn leer_extras(doc: &mut Document, texto: &str) {
+    use inkora_core::trazado::{Nodo, Trazado};
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(texto) else {
+        log::warn!("extras del documento ilegibles");
+        return;
+    };
+    if let Some(g) = v.get("guias").filter(|g| !g.is_null())
+        && let (Some(a), Some(m)) = (
+            g.get("acabado").and_then(rect_de),
+            g.get("marco").and_then(rect_de),
+        )
+    {
+        doc.guias = Some(Guias {
+            acabado: a,
+            marco: m,
+        });
+    }
+    let punto = |v: &serde_json::Value| -> Option<(f32, f32)> {
+        let a = v.as_array()?;
+        Some((a.first()?.as_f64()? as f32, a.get(1)?.as_f64()? as f32))
+    };
+    for t in v
+        .get("trazados")
+        .and_then(|t| t.as_array())
+        .into_iter()
+        .flatten()
+    {
+        let mut tr = Trazado::nuevo(
+            t.get("nombre")
+                .and_then(|n| n.as_str())
+                .unwrap_or("Trazado"),
+        );
+        tr.cerrado = t.get("cerrado").and_then(|c| c.as_bool()).unwrap_or(false);
+        for n in t
+            .get("nodos")
+            .and_then(|n| n.as_array())
+            .into_iter()
+            .flatten()
+        {
+            let Some(a) = n.as_array() else { continue };
+            if let (Some(p), Some(e), Some(s)) = (
+                a.first().and_then(punto),
+                a.get(1).and_then(punto),
+                a.get(2).and_then(punto),
+            ) {
+                tr.nodos.push(Nodo {
+                    p,
+                    entrada: e,
+                    salida: s,
+                });
+            }
+        }
+        doc.trazados.push(tr);
+    }
+    for m in v
+        .get("mesas")
+        .and_then(|m| m.as_array())
+        .into_iter()
+        .flatten()
+    {
+        if let Some(r) = m.get("rect").and_then(rect_de) {
+            doc.mesas.push(Mesa {
+                nombre: m
+                    .get("nombre")
+                    .and_then(|n| n.as_str())
+                    .unwrap_or("Mesa")
+                    .to_string(),
+                rect: r,
+            });
+        }
+    }
+}
+
 fn leer_meta(c: &Connection, clave: &str) -> Result<String> {
     c.query_row(
         "SELECT valor FROM meta WHERE clave = ?1",
@@ -404,6 +517,9 @@ pub fn abrir(ruta: &Path) -> Result<(Document, Guardado)> {
         && dpi > 0.0
     {
         doc.dpi = dpi;
+    }
+    if let Ok(extras) = leer_meta(&conn, "extras") {
+        leer_extras(&mut doc, &extras);
     }
 
     let mut indice: FxHashMap<i64, usize> = FxHashMap::default();
@@ -624,6 +740,32 @@ mod tests {
             .unwrap();
         assert!(n > 0);
         drop(c);
+        let _ = fs::remove_file(&ruta);
+    }
+
+    #[test]
+    fn guias_trazados_y_mesas_se_guardan() {
+        use inkora_core::trazado::{Nodo, Trazado};
+        let mut d = documento_prueba();
+        d.guias = Some(Guias {
+            acabado: IRect::new(10, 10, 90, 110),
+            marco: IRect::new(20, 20, 80, 100),
+        });
+        let mut t = Trazado::nuevo("Contorno");
+        t.nodos.push(Nodo::esquina((1.0, 2.0)));
+        t.nodos.push(Nodo::suave((30.5, 40.0), (35.0, 50.0)));
+        t.cerrado = true;
+        d.trazados.push(t.clone());
+        d.mesas.push(Mesa {
+            nombre: "Portada".into(),
+            rect: IRect::new(0, 0, 64, 64),
+        });
+        let ruta = ruta_unica("extras", "ink");
+        Guardado::new().guardar(&d, &ruta).unwrap();
+        let (leido, _) = abrir(&ruta).unwrap();
+        assert_eq!(leido.guias, d.guias);
+        assert_eq!(leido.trazados, vec![t]);
+        assert_eq!(leido.mesas, d.mesas);
         let _ = fs::remove_file(&ruta);
     }
 
