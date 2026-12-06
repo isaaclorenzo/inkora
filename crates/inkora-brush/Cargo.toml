@@ -4,5 +4,9 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+description = "Motor de pincel de Inkora"
 
 [dependencies]
+inkora-core.workspace = true
+rustc-hash.workspace = true
+rayon.workspace = true

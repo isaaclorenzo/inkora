@@ -29,8 +29,9 @@ pub fn aplicar(ctx: &egui::Context) {
     v.widgets.hovered.weak_bg_fill = Color32::from_gray(62);
     v.widgets.active.bg_fill = Color32::from_gray(76);
     v.widgets.active.weak_bg_fill = Color32::from_gray(72);
-    ctx.set_visuals(v);
-    ctx.style_mut(|s| {
+    ctx.set_theme(egui::Theme::Dark);
+    ctx.set_visuals_of(egui::Theme::Dark, v);
+    ctx.style_mut_of(egui::Theme::Dark, |s| {
         s.spacing.item_spacing = egui::vec2(6.0, 5.0);
         s.spacing.button_padding = egui::vec2(7.0, 3.0);
         s.interaction.tooltip_delay = 0.35;

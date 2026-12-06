@@ -281,7 +281,7 @@ impl Activa {
     fn procesar(&mut self, s: PenSample, ppp: f32) {
         let pos = egui::pos2((s.x / ppp as f64) as f32, (s.y / ppp as f64) as f32);
         let lapiz = s.kind == PointerKind::Pen;
-        let modifiers = self.egui.egui_input_mut().modifiers;
+        let modifiers = self.ctx.input(|i| i.modifiers);
         let boton = if s.barrel {
             egui::PointerButton::Secondary
         } else {
