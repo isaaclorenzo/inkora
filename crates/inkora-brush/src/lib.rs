@@ -14,6 +14,7 @@ pub mod buffer;
 pub mod curve;
 pub mod directo;
 pub mod engine;
+pub mod estabilizador;
 pub mod generador;
 pub mod paquete;
 pub mod settings;
@@ -26,9 +27,7 @@ pub use buffer::{Aplicacion, StrokeBuffer, StrokeOverlay, apply_to_tile, commit_
 pub use curve::PressureCurve;
 pub use directo::{DirectBuffer, DirectOverlay, Directo};
 pub use engine::{Azar, Dab, InputPoint, StrokeEngine};
-pub use settings::{
-    BrushKind, BrushSettings, ModoAngulo, ModoEstabilizador, ModoPincel, ModoTextura,
-};
+pub use settings::{BrushKind, BrushSettings, ModoAngulo, ModoPincel, ModoTextura};
 pub use stamp::Forma;
 pub use tip::{Cuadro, Gris, Punta, Recursos, Resuelto, Textura};
 pub use trazo::{Destino, Trazo, vista_previa};

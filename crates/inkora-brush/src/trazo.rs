@@ -10,6 +10,7 @@ use crate::buffer::{Aplicacion, StrokeBuffer, StrokeOverlay, commit_stroke};
 use crate::curve::PressureCurve;
 use crate::directo::{DirectBuffer, DirectOverlay, Directo};
 use crate::engine::{Dab, InputPoint, StrokeEngine};
+use crate::estabilizador::Estabilizador;
 use crate::stamp::Forma;
 use crate::tip::Resuelto;
 
@@ -31,8 +32,14 @@ pub struct Trazo {
     curva: PressureCurve,
     semilla: u64,
     zoom: f32,
-    /// Muestras recibidas, para rehacer el trazo al soltar.
+    /// Muestras recibidas del lápiz.
     entradas: Vec<InputPoint>,
+    /// Estabilizador (va antes del motor).
+    estab: Estabilizador,
+    /// Lo que salió del estabilizador, para rehacer el trazo al soltar.
+    estables: Vec<InputPoint>,
+    /// Muestras estabilizadas pendientes de pasar al motor.
+    cola: Vec<InputPoint>,
     /// Tiles de un trazo descartado que hay que volver a dibujar.
     pendientes: Vec<TileCoord>,
     /// Presión simulada en curso (ratón o lápiz sin presión).
@@ -41,7 +48,8 @@ pub struct Trazo {
 
 impl Trazo {
     pub fn new(pincel: Resuelto, curva: PressureCurve, semilla: u64) -> Self {
-        let motor = Self::motor(&pincel, &curva, semilla, 1.0);
+        let motor = Self::motor(&pincel, &curva, semilla);
+        let estab = Estabilizador::new(pincel.ajustes.smoothing, 1.0);
         Self {
             pincel,
             motor,
@@ -52,6 +60,9 @@ impl Trazo {
             semilla,
             zoom: 1.0,
             entradas: Vec::with_capacity(512),
+            estab,
+            estables: Vec::with_capacity(1024),
+            cola: Vec::new(),
             pendientes: Vec::new(),
             simulada: None,
         }
@@ -71,7 +82,7 @@ impl Trazo {
                 s.salida = (s.size * 2.4).clamp(6.0, 140.0);
             }
         }
-        self.motor = Self::motor(&self.pincel, &self.curva, self.semilla, self.zoom);
+        self.motor = Self::motor(&self.pincel, &self.curva, self.semilla);
         self.simulada = Some(0.85);
     }
 
@@ -94,26 +105,42 @@ impl Trazo {
         ip.pressure = *p;
     }
 
-    fn motor(pincel: &Resuelto, curva: &PressureCurve, semilla: u64, zoom: f32) -> StrokeEngine {
+    fn motor(pincel: &Resuelto, curva: &PressureCurve, semilla: u64) -> StrokeEngine {
         let mut m = StrokeEngine::con_semilla(pincel.ajustes.clone(), curva.clone(), semilla);
         m.cuadros = pincel
             .punta
             .as_ref()
             .map_or(1, |p| p.cuadros.len().max(1) as u32);
-        m.zoom = zoom;
         m
     }
 
-    /// Zoom de la vista (el estabilizador de cuerda se mide en pantalla).
+    /// Zoom de la vista (la velocidad del lápiz se mide en la pantalla).
     pub fn fijar_zoom(&mut self, zoom: f32) {
         self.zoom = zoom.max(0.01);
-        self.motor.zoom = self.zoom;
+        self.estab.fijar_zoom(self.zoom);
     }
 
-    /// Hay que rehacer el trazo al soltar (corrección posterior o salida).
+    /// Hay que rehacer el trazo al soltar (salida afilada: hace falta
+    /// conocer el largo total).
     fn rehacer(&self) -> bool {
-        let s = &self.pincel.ajustes;
-        (s.correccion > 0.0 || s.salida > 0.0) && self.entradas.len() >= 2
+        self.pincel.ajustes.salida > 0.0 && self.estables.len() >= 2
+    }
+
+    /// Pasa al motor lo que soltó el estabilizador.
+    fn alimentar(&mut self, grid: &TileGrid, d: &Destino) {
+        if self.cola.is_empty() {
+            return;
+        }
+        self.dabs.clear();
+        for p in std::mem::take(&mut self.cola) {
+            if self.estables.is_empty() {
+                self.motor.begin(p, &mut self.dabs);
+            } else {
+                self.motor.add(p, &mut self.dabs);
+            }
+            self.estables.push(p);
+        }
+        self.aplicar(grid, d);
     }
 
     pub fn es_directo(&self) -> bool {
@@ -152,14 +179,16 @@ impl Trazo {
     pub fn empezar(&mut self, mut ip: InputPoint, grid: &TileGrid, d: &Destino) {
         self.dabs.clear();
         self.entradas.clear();
+        self.estables.clear();
         self.presion_simulada(&mut ip);
         let Some(ip) = self.sanear(ip, d) else {
             // Empieza con la primera muestra válida.
             return;
         };
         self.entradas.push(ip);
-        self.motor.begin(ip, &mut self.dabs);
-        self.aplicar(grid, d);
+        self.estab = Estabilizador::new(self.pincel.ajustes.smoothing, self.zoom);
+        self.estab.empezar(ip, &mut self.cola);
+        self.alimentar(grid, d);
     }
 
     pub fn mover(&mut self, mut ip: InputPoint, grid: &TileGrid, d: &Destino) {
@@ -170,20 +199,34 @@ impl Trazo {
         if self.entradas.is_empty() {
             return self.empezar(ip, grid, d);
         }
-        self.dabs.clear();
         self.entradas.push(ip);
-        self.motor.add(ip, &mut self.dabs);
-        self.aplicar(grid, d);
+        self.estab.mover(ip, &mut self.cola);
+        self.alimentar(grid, d);
+    }
+
+    /// Cada fotograma mientras el lápiz está apoyado (`ahora` en el reloj de
+    /// las muestras): si el lápiz está quieto, el trazo termina de alcanzarlo.
+    /// Devuelve si aún le falta (para pedir otro fotograma).
+    pub fn esperar(&mut self, ahora: f64, grid: &TileGrid, d: &Destino) -> bool {
+        if self.entradas.is_empty() {
+            return false;
+        }
+        let falta = self.estab.esperar(ahora, &mut self.cola);
+        self.alimentar(grid, d);
+        falta
     }
 
     pub fn terminar(&mut self, grid: &TileGrid, d: &Destino) {
         if self.entradas.is_empty() {
             return;
         }
+        let hasta_el_lapiz = self.pincel.ajustes.terminar_en_lapiz;
+        self.estab.terminar(hasta_el_lapiz, &mut self.cola);
+        self.alimentar(grid, d);
         if self.rehacer() {
-            let pts = corregir(&self.entradas, self.pincel.ajustes.correccion);
+            let pts = std::mem::take(&mut self.estables);
             // Primera pasada en seco para conocer el largo del trazo.
-            let mut m = Self::motor(&self.pincel, &self.curva, self.semilla, self.zoom);
+            let mut m = Self::motor(&self.pincel, &self.curva, self.semilla);
             let mut tmp = Vec::new();
             m.begin(pts[0], &mut tmp);
             for p in &pts[1..] {
@@ -197,7 +240,7 @@ impl Trazo {
             self.pendientes.extend(self.tiles());
             self.lavado = StrokeBuffer::new();
             self.directo = DirectBuffer::new();
-            self.motor = Self::motor(&self.pincel, &self.curva, self.semilla, self.zoom);
+            self.motor = Self::motor(&self.pincel, &self.curva, self.semilla);
             self.motor.longitud_total = Some(total);
             self.dabs.clear();
             self.motor.begin(pts[0], &mut self.dabs);
@@ -207,6 +250,7 @@ impl Trazo {
                 self.motor.add(*p, &mut self.dabs);
                 self.aplicar(grid, d);
             }
+            self.estables = pts;
         }
         self.dabs.clear();
         self.motor.end(&mut self.dabs);
@@ -292,34 +336,6 @@ impl Trazo {
             commit_stroke(&self.lavado, grid, &ap, d.sel)
         }
     }
-}
-
-/// Corrección posterior: suaviza todo el recorrido con tres pasadas de
-/// media móvil (≈ gaussiana) sin mover los extremos.
-fn corregir(pts: &[InputPoint], fuerza: f32) -> Vec<InputPoint> {
-    let mut v = pts.to_vec();
-    let r = (fuerza.clamp(0.0, 1.0) * 14.0).round() as usize;
-    if r == 0 || v.len() < 3 {
-        return v;
-    }
-    for _ in 0..3 {
-        let antes = v.clone();
-        let n = antes.len();
-        for i in 1..n - 1 {
-            let k = r.min(i).min(n - 1 - i);
-            let (mut x, mut y, mut p) = (0.0, 0.0, 0.0);
-            for q in &antes[i - k..=i + k] {
-                x += q.x;
-                y += q.y;
-                p += q.pressure;
-            }
-            let c = (2 * k + 1) as f32;
-            v[i].x = x / c;
-            v[i].y = y / c;
-            v[i].pressure = p / c;
-        }
-    }
-    v
 }
 
 /// Dibuja una «S» de muestra con el pincel en una imagen RGBA (no
@@ -480,18 +496,35 @@ mod tests {
     }
 
     #[test]
-    fn la_correccion_posterior_quita_el_temblor() {
-        let pts: Vec<InputPoint> = (0..200)
-            .map(|i| {
-                let t = if i % 2 == 0 { 3.0 } else { -3.0 };
-                InputPoint::new(i as f32 * 2.0, 50.0 + t, 0.8)
-            })
-            .collect();
-        let c = corregir(&pts, 0.6);
-        let temblor: f32 = c[20..180].iter().map(|p| (p.y - 50.0).abs()).sum::<f32>() / 160.0;
+    fn el_estabilizador_quita_el_temblor_y_acaba_en_el_lapiz() {
+        let mut s = crate::BrushSettings::pincel();
+        s.smoothing = 0.6;
+        let r = Resuelto::new(s, &crate::Recursos::default());
+        let grid = TileGrid::new();
+        let d = Destino {
+            color: Color::BLACK,
+            proteger_alfa: false,
+            sel: None,
+            clip: IRect::new(0, 0, 500, 100),
+        };
+        let mut t = Trazo::new(r, PressureCurve::default(), 3);
+        for i in 0..200 {
+            let y = if i % 2 == 0 { 53.0 } else { 47.0 };
+            let mut ip = InputPoint::new(i as f32 * 2.0, y, 0.8);
+            ip.time = i as f64 / 200.0;
+            if i == 0 {
+                t.empezar(ip, &grid, &d);
+            } else {
+                t.mover(ip, &grid, &d);
+            }
+        }
+        t.terminar(&grid, &d);
+        let e = &t.estables;
+        let medio: Vec<_> = e.iter().filter(|q| q.x > 60.0 && q.x < 340.0).collect();
+        let temblor = medio.iter().map(|q| (q.y - 50.0).abs()).sum::<f32>() / medio.len() as f32;
         assert!(temblor < 0.5, "{temblor}");
-        assert_eq!(c[0], pts[0]);
-        assert_eq!(c[199], pts[199]);
+        let fin = e.last().unwrap();
+        assert!((fin.x - 398.0).abs() < 0.5, "{}", fin.x);
     }
 
     #[test]

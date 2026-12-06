@@ -300,9 +300,8 @@ impl Activa {
         else {
             return;
         };
-        // El trazado ya es suave: sin estabilizador ni corrección.
+        // El trazado ya es suave: sin estabilizador.
         pincel.ajustes.smoothing = 0.0;
-        pincel.ajustes.correccion = 0.0;
         let t = &self.lienzo.doc.trazados[i];
         let mut pts = t.puntos(1.0);
         if t.cerrado

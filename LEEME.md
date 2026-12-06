@@ -63,12 +63,15 @@ novedad aparece un botón **Versión nueva** en la barra de menús.
   brillos kira-kira y humo.
 - Texturas nuevas: ocho tramas (screentones) y papeles washi, kraft, grano de
   acuarela, lino, vaquero, madera, mármol, pergamino y malla.
-- **Estabilizador** de tres tipos: *Suave* (media exponencial), *Cuerda*
-  (el trazo sigue al lápiz como tirado por un hilo, ideal para líneas
-  limpias) y *Media* (ventana gaussiana). Ajuste automático según la
-  velocidad, **corrección posterior** (alisa el trazo al soltar el lápiz) y
-  **salida afilada** (adelgaza el final aunque se levante el lápiz de golpe).
-  El trazo siempre termina donde se soltó el lápiz.
+- **Estabilizador por tiempo, al estilo de PaintTool SAI** (el preferido de
+  muchos mangakas para entintar). La entrada se vuelve a muestrear a un
+  reloj fijo y cada punto es la media gaussiana de lo que hizo el lápiz en
+  los últimos milisegundos: quita el temblor en los trazos lentos, redondea
+  las curvas rápidas, se acorta un poco con la velocidad para no sentirse
+  pesado y, si el lápiz se queda quieto, el trazo termina de llegar a él.
+  Un solo control con el retraso a la vista (≈ 30 ms al 40 %) y la opción
+  *Terminar en el lápiz*. Más **salida afilada** (adelgaza el final aunque
+  se levante el lápiz de golpe).
 - Editor de pinceles: punta (redonda, imagen, ángulo, aplastado), presión y
   velocidad, dispersión, variación de color, textura de papel y mezcla de
   color. Guardar cambios, restablecer o guardar como pincel nuevo.
@@ -81,7 +84,8 @@ novedad aparece un botón **Versión nueva** en la barra de menús.
   máscara de recorte, capa de referencia, etiquetas de color y bloqueo.
 - Miniaturas, arrastrar para reordenar o meter en carpetas, doble clic para
   renombrar, menú contextual y propiedades.
-- Historial visible: clic en un paso para volver a él.
+- Hasta 250 pasos para deshacer (`Ctrl+Z`) y rehacer, ajustables en
+  *Preferencias → Rendimiento*.
 
 **Selección y edición**
 - Selección exacta al píxel: rectangular y elíptica, lazo libre y poligonal, varita mágica.
@@ -192,7 +196,7 @@ novedad aparece un botón **Versión nueva** en la barra de menús.
 - Disposición tipo Clip Studio: herramientas y color/pinceles a la izquierda,
   capas a la derecha. Iconos [Phosphor](https://phosphoricons.com).
 - **Minimalista**: lo secundario está plegado y se despliega cuando hace
-  falta (color, paleta, pinceles, panel de cómic, historial y las opciones
+  falta (color, paleta, pinceles, panel de cómic y las opciones
   menos usadas del pincel en el botón `⋯`). `Tab` oculta todos los paneles.
 - Tema oscuro, medio o claro, en grises neutros que no alteran la percepción
   del color. Escala de la interfaz, fondo del área de trabajo y cursor

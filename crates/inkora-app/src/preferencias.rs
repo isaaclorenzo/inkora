@@ -99,7 +99,6 @@ pub struct Preferencias {
     pub ver_color: bool,
     pub ver_paleta: bool,
     pub ver_pinceles: bool,
-    pub ver_historial: bool,
     /// La interfaz minimalista ya se aplicó una vez a estas preferencias
     /// (las de versiones anteriores no lo tienen: se pliega lo secundario).
     #[serde(default)]
@@ -138,7 +137,7 @@ impl Default for Preferencias {
             cursor: EstiloCursor::Contorno,
             cursor_al_pintar: true,
             historial_mb: 1024,
-            historial_pasos: 200,
+            historial_pasos: 250,
             gpu_dedicada: false,
             autoguardado_min: 2,
             recientes: Vec::new(),
@@ -162,7 +161,6 @@ impl Default for Preferencias {
             ver_color: true,
             ver_paleta: false,
             ver_pinceles: true,
-            ver_historial: false,
             minimalista: true,
             texto_familia: "Comic Neue".into(),
             texto_tam: 48.0,
@@ -219,7 +217,7 @@ impl Preferencias {
         };
         self.ancho_panel = self.ancho_panel.clamp(220.0, 600.0);
         self.historial_mb = self.historial_mb.clamp(64, 16384);
-        self.historial_pasos = self.historial_pasos.clamp(10, 2000);
+        self.historial_pasos = self.historial_pasos.clamp(10, 250);
         self.tolerancia = self.tolerancia.clamp(0.0, 1.0);
         if self.curva.len() < 2 {
             self.curva = vec![(0.0, 0.0), (1.0, 1.0)];

@@ -388,10 +388,13 @@ impl Activa {
 
     fn crear(event_loop: &ActiveEventLoop, inicio: Instant) -> anyhow::Result<Self> {
         let mut prefs = Preferencias::cargar();
+        // El valor de fábrica antiguo era 200: ahora son 250 pasos.
+        if prefs.historial_pasos == 200 {
+            prefs.historial_pasos = 250;
+        }
         if !prefs.minimalista {
             prefs.minimalista = true;
             prefs.panel_comic = false;
-            prefs.ver_historial = false;
             prefs.ver_paleta = false;
         }
         // Las fuentes del texto se cargan mientras se abre la ventana.
@@ -1520,6 +1523,14 @@ impl Activa {
             self.stats.muestra(&s);
             ultima_ts = Some(s.time_us);
             self.procesar(s, ppp);
+        }
+        // Con el lápiz quieto, el trazo estabilizado sigue llegando a él.
+        if self.lienzo.pintando()
+            && self
+                .lienzo
+                .esperar_trazo(inkora_input::now_us() as f64 / 1e6)
+        {
+            self.window.request_redraw();
         }
 
         self.autoprueba();

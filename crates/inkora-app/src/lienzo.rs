@@ -314,6 +314,26 @@ impl Lienzo {
         self.sucios.extend(tv.trazo.sucios());
     }
 
+    /// Cada fotograma con el lápiz apoyado: el estabilizador alcanza al
+    /// lápiz quieto. Devuelve si hace falta otro fotograma.
+    pub fn esperar_trazo(&mut self, ahora: f64) -> bool {
+        let Some(tv) = self.trazo.as_mut() else {
+            return false;
+        };
+        if tv.capa >= self.doc.layers.len() {
+            return false;
+        }
+        let d = Destino {
+            color: tv.color,
+            proteger_alfa: tv.proteger_alfa,
+            sel: self.doc.selection.as_ref(),
+            clip: self.doc.bounds(),
+        };
+        let falta = tv.trazo.esperar(ahora, self.doc.layers[tv.capa].grid(), &d);
+        self.sucios.extend(tv.trazo.sucios());
+        falta
+    }
+
     /// Fusiona el trazo con la capa y lo registra en el historial.
     pub fn terminar_trazo(&mut self) {
         let Some(mut tv) = self.trazo.take() else {

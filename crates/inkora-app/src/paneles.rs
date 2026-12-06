@@ -4,9 +4,7 @@
 use std::hash::{Hash, Hasher};
 
 use egui::{Color32, RichText, Sense};
-use inkora_brush::{
-    BrushSettings, ModoAngulo, ModoEstabilizador, ModoPincel, ModoTextura, Pincel, Resuelto,
-};
+use inkora_brush::{BrushSettings, ModoAngulo, ModoPincel, ModoTextura, Pincel, Resuelto};
 use inkora_core::{BlendMode, Color, LayerKind, LayerProps};
 
 use crate::app::Activa;
@@ -108,7 +106,7 @@ impl Activa {
         });
     }
 
-    /// Columna derecha: capas e historial.
+    /// Columna derecha: capas y, abajo, manga y cómic.
     pub(crate) fn panel_derecho(&mut self, ui: &mut egui::Ui) {
         let ancho = self.prefs.ancho_panel;
         let r = egui::Panel::right("paneles")
@@ -116,26 +114,7 @@ impl Activa {
             .default_size(ancho)
             .size_range(220.0..=600.0)
             .show(ui, |ui| {
-                let ver = self.prefs.ver_historial;
-                let mut h = egui::Panel::bottom("historial").resizable(ver);
-                h = if ver {
-                    h.default_size(150.0).size_range(60.0..=500.0)
-                } else {
-                    h.exact_size(30.0)
-                };
-                h.show(ui, |ui| {
-                    ui.add_space(4.0);
-                    if desplegable(
-                        ui,
-                        &mut self.prefs.ver_historial,
-                        ic::HOURGLASS,
-                        t::PANEL_HISTORIAL,
-                    ) {
-                        let libre = self.dialogo.is_none();
-                        ui.add_enabled_ui(libre, |ui| self.panel_historial(ui));
-                    }
-                });
-                // Manga y cómic: desplegable, encima del historial.
+                // Manga y cómic: desplegable, abajo.
                 let abierto = self.prefs.panel_comic;
                 let mut p = egui::Panel::bottom("comic").resizable(abierto);
                 p = if abierto {
@@ -143,7 +122,7 @@ impl Activa {
                 } else {
                     p.exact_size(30.0)
                 };
-                // Con un diálogo abierto, capas, historial y generadores
+                // Con un diálogo abierto, capas y generadores
                 // quedan en solo lectura (ver `permitido_con_dialogo`).
                 let libre = self.dialogo.is_none();
                 p.show(ui, |ui| {
@@ -405,8 +384,28 @@ impl Activa {
         {
             self.categoria = c.clone();
         }
-        ui.horizontal(|ui| {
-            let ancho = (ui.available_width() - 64.0).max(80.0);
+        // De derecha a izquierda: primero los botones y la categoría ocupa lo
+        // que queda (si se pasara de ancho, el panel crecería sin parar).
+        let alto = ui.spacing().interact_size.y + 4.0;
+        ui.allocate_ui_with_layout(
+            egui::vec2(ui.available_width(), alto),
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+            if ui
+                .button(ic::SLIDERS)
+                .on_hover_text(Comando::EditorPincel.nombre())
+                .clicked()
+            {
+                self.editor_pincel = !self.editor_pincel;
+            }
+            if ui
+                .button(ic::DOWNLOAD_SIMPLE)
+                .on_hover_text("Importar pinceles: ABR (Photoshop), KPP y bundle (Krita), SUT (Clip Studio), GBR/GIH (GIMP) o una imagen como punta")
+                .clicked()
+            {
+                self.pedir(Comando::ImportarPinceles);
+            }
+            let ancho = (ui.available_width() - 2.0 * ui.spacing().button_padding.x - 4.0).max(60.0);
             egui::ComboBox::from_id_salt("categoria_pinceles")
                 .selected_text(self.categoria.as_str())
                 .width(ancho)
@@ -430,21 +429,8 @@ impl Activa {
                 })
                 .response
                 .on_hover_text("Categoría de pinceles");
-            if ui
-                .button(ic::DOWNLOAD_SIMPLE)
-                .on_hover_text("Importar pinceles: ABR (Photoshop), KPP y bundle (Krita), SUT (Clip Studio), GBR/GIH (GIMP) o una imagen como punta")
-                .clicked()
-            {
-                self.pedir(Comando::ImportarPinceles);
-            }
-            if ui
-                .button(ic::SLIDERS)
-                .on_hover_text(Comando::EditorPincel.nombre())
-                .clicked()
-            {
-                self.editor_pincel = !self.editor_pincel;
-            }
-        });
+            },
+        );
         ui.add_space(2.0);
         let ids: Vec<(String, String, bool)> = self
             .herramientas
@@ -772,37 +758,14 @@ impl Activa {
                             });
                         });
                         seccion(ui, "Estabilización", true, |ui| {
-                            fila(ui, "Tipo", |ui| {
-                                egui::ComboBox::from_id_salt("estab_modo")
-                                    .selected_text(nombre_estabilizador(a.estabilizador))
-                                    .show_ui(ui, |ui| {
-                                        for m in [
-                                            ModoEstabilizador::Suavizado,
-                                            ModoEstabilizador::Cuerda,
-                                            ModoEstabilizador::Promedio,
-                                        ] {
-                                            ui.selectable_value(
-                                                &mut a.estabilizador,
-                                                m,
-                                                nombre_estabilizador(m),
-                                            )
-                                            .on_hover_text(ayuda_estabilizador(m));
-                                        }
-                                    });
-                            });
-                            fila(ui, t::P_SUAVIZADO, |ui| {
-                                porcentaje(ui, &mut a.smoothing);
+                            fila(ui, t::P_ESTABILIZADOR, |ui| {
+                                control_estabilizador(ui, &mut a.smoothing);
                             });
                             fila(ui, "", |ui| {
-                                ui.checkbox(&mut a.estab_velocidad, "Ajustar por velocidad")
+                                ui.checkbox(&mut a.terminar_en_lapiz, "Terminar en el lápiz")
                                     .on_hover_text(
-                                        "Los trazos rápidos se estabilizan menos y no se quedan atrás; los lentos salen limpios.",
+                                        "Al soltar, el trazo termina su recorrido hasta donde está la punta del lápiz.",
                                     );
-                            });
-                            fila(ui, "Corrección posterior", |ui| {
-                                porcentaje(ui, &mut a.correccion).on_hover_text(
-                                    "Al soltar, el trazo se rehace suavizando todo su recorrido.",
-                                );
                             });
                             fila(ui, "Salida afilada", |ui| {
                                 ui.add(
@@ -1507,62 +1470,6 @@ impl Activa {
         }
     }
 
-    // ----- Historial ------------------------------------------------------------------
-
-    fn panel_historial(&mut self, ui: &mut egui::Ui) {
-        let (hechos, deshechos) = self.lienzo.historial.names();
-        if hechos.is_empty() && deshechos.is_empty() {
-            ui.weak(t::HIS_VACIO);
-            ui.allocate_space(ui.available_size());
-            return;
-        }
-        let hechos: Vec<String> = hechos.iter().map(|s| s.to_string()).collect();
-        let deshechos: Vec<String> = deshechos.iter().map(|s| s.to_string()).collect();
-        let mut deshacer = 0;
-        let mut rehacer = 0;
-        egui::ScrollArea::vertical()
-            .id_salt("historial")
-            // Ocupa todo el panel: si se encoge al contenido, el panel
-            // también lo hace y apenas se ven dos o tres pasos.
-            .auto_shrink([false, false])
-            .stick_to_bottom(true)
-            .show(ui, |ui| {
-                let n = hechos.len();
-                for (k, nombre) in hechos.iter().enumerate() {
-                    let ultimo = k + 1 == n;
-                    if ui
-                        .add(
-                            egui::Button::selectable(ultimo, format!("{}  {nombre}", ic::CHECK))
-                                .min_size(egui::vec2(ui.available_width(), 0.0)),
-                        )
-                        .clicked()
-                    {
-                        deshacer = n - 1 - k;
-                    }
-                }
-                for (k, nombre) in deshechos.iter().enumerate() {
-                    if ui
-                        .add(
-                            egui::Button::new(
-                                RichText::new(format!("{}  {nombre}", ic::ARROW_CLOCKWISE))
-                                    .color(tema::tenue(ui)),
-                            )
-                            .frame(false),
-                        )
-                        .clicked()
-                    {
-                        rehacer = k + 1;
-                    }
-                }
-            });
-        for _ in 0..deshacer {
-            self.lienzo.deshacer();
-        }
-        for _ in 0..rehacer {
-            self.lienzo.rehacer();
-        }
-    }
-
     // ----- Referencias ---------------------------------------------------------------
 
     pub(crate) fn ventana_referencias(&mut self, ctx: &egui::Context) {
@@ -1697,26 +1604,16 @@ fn fila(ui: &mut egui::Ui, texto: &str, f: impl FnOnce(&mut egui::Ui)) {
     ui.end_row();
 }
 
-fn nombre_estabilizador(m: ModoEstabilizador) -> &'static str {
-    match m {
-        ModoEstabilizador::Suavizado => "Suavizado",
-        ModoEstabilizador::Cuerda => "Cuerda (lazy)",
-        ModoEstabilizador::Promedio => "Promedio ponderado",
+/// Fuerza del estabilizador con el retraso que supone, para elegir con
+/// conocimiento: por debajo de unos 30 ms casi no se nota.
+pub(crate) fn control_estabilizador(ui: &mut egui::Ui, fuerza: &mut f32) -> egui::Response {
+    let r = porcentaje(ui, fuerza).on_hover_text(t::AYUDA_ESTABILIZADOR);
+    let ms = inkora_brush::estabilizador::retraso_ms(*fuerza);
+    if *fuerza > 0.0 {
+        ui.weak(format!("≈ {ms:.0} ms"))
+            .on_hover_text("Retraso medio del trazo respecto al lápiz");
     }
-}
-
-fn ayuda_estabilizador(m: ModoEstabilizador) -> &'static str {
-    match m {
-        ModoEstabilizador::Suavizado => {
-            "El trazo persigue al lápiz con algo de retraso, como en Clip Studio."
-        }
-        ModoEstabilizador::Cuerda => {
-            "El trazo solo avanza cuando el lápiz tira de él, como una cuerda: curvas largas muy limpias."
-        }
-        ModoEstabilizador::Promedio => {
-            "Media de las últimas muestras, como en Krita: quita el temblor sin cambiar el carácter del trazo."
-        }
-    }
+    r
 }
 
 fn nombre_angulo(m: ModoAngulo) -> &'static str {

@@ -783,8 +783,8 @@ impl Activa {
         );
         etiqueta(ui, ic::DROP_HALF, t::P_OPACIDAD);
         porcentaje(ui, &mut a.opacity);
-        etiqueta(ui, ic::WAVE_SINE, t::P_SUAVIZADO);
-        porcentaje(ui, &mut a.smoothing);
+        etiqueta(ui, ic::WAVE_SINE, t::P_ESTABILIZADOR);
+        crate::paneles::control_estabilizador(ui, &mut a.smoothing);
         // Lo que se toca menos, plegado en un menú para que la barra respire.
         let presion = a.size_pressure || a.opacity_pressure;
         crate::texto_ui::menu_fijo(
@@ -811,32 +811,6 @@ impl Activa {
                             porcentaje(ui, &mut a.hardness);
                             ui.end_row();
                         }
-                        use inkora_brush::ModoEstabilizador as M;
-                        ui.label("Estabilizador");
-                        egui::ComboBox::from_id_salt("barra_estab")
-                            .selected_text(match a.estabilizador {
-                                M::Suavizado => "Suavizado",
-                                M::Cuerda => "Cuerda (lazy)",
-                                M::Promedio => "Promedio ponderado",
-                            })
-                            .show_ui(ui, |ui| {
-                                ui.selectable_value(
-                                    &mut a.estabilizador,
-                                    M::Suavizado,
-                                    "Suavizado",
-                                );
-                                ui.selectable_value(
-                                    &mut a.estabilizador,
-                                    M::Cuerda,
-                                    "Cuerda (lazy)",
-                                );
-                                ui.selectable_value(
-                                    &mut a.estabilizador,
-                                    M::Promedio,
-                                    "Promedio ponderado",
-                                );
-                            });
-                        ui.end_row();
                         ui.label("Presión");
                         ui.horizontal(|ui| {
                             ui.toggle_value(
@@ -852,7 +826,7 @@ impl Activa {
                 ui.weak("Todo lo demás, en el editor del pincel.");
             },
         )
-        .on_hover_text("Flujo, dureza, estabilizador y presión");
+        .on_hover_text("Flujo, dureza y presión");
         if modificado
             && ui
                 .button(ic::ARROW_COUNTER_CLOCKWISE)

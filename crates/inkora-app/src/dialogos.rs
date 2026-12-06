@@ -1356,10 +1356,9 @@ impl Activa {
                                 .suffix(" MB"),
                         );
                         ui.end_row();
-                        ui.label("Pasos del historial");
-                        ui.add(
-                            egui::Slider::new(&mut p.historial_pasos, 10..=2000).logarithmic(true),
-                        );
+                        ui.label("Pasos para deshacer");
+                        ui.add(egui::Slider::new(&mut p.historial_pasos, 10..=250))
+                            .on_hover_text("Cuántas veces se puede pulsar Ctrl+Z (como mucho 250)");
                         ui.end_row();
                         ui.label("");
                         ui.checkbox(

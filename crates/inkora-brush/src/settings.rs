@@ -41,19 +41,6 @@ pub enum ModoTextura {
     Umbral,
 }
 
-/// Cómo estabiliza el trazo.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, Serialize, Deserialize, Default)]
-pub enum ModoEstabilizador {
-    /// El trazo persigue al lápiz con retraso (como Clip Studio).
-    #[default]
-    Suavizado,
-    /// Cuerda: el trazo solo avanza cuando el lápiz tira de él más allá de
-    /// un radio. Curvas muy limpias sin temblor (como «lazy nezumi»).
-    Cuerda,
-    /// Media ponderada de las últimas muestras (como el estabilizador de Krita).
-    Promedio,
-}
-
 /// Compatibilidad con la versión anterior.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum BrushKind {
@@ -135,14 +122,9 @@ pub struct BrushSettings {
     /// Bordes húmedos de acuarela (0..=1).
     pub bordes_humedos: f32,
 
-    /// Tipo de estabilización (la fuerza es `smoothing`).
-    pub estabilizador: ModoEstabilizador,
-    /// Menos estabilización cuanto más rápido va el lápiz: los trazos
-    /// rápidos no se quedan atrás y los lentos salen limpios.
-    pub estab_velocidad: bool,
-    /// Corrección posterior (0..=1): al soltar, el trazo se rehace a partir
-    /// de una versión suavizada de todo el recorrido.
-    pub correccion: f32,
+    /// Al soltar, el trazo estabilizado termina de llegar a la punta del
+    /// lápiz (si no, se queda donde iba).
+    pub terminar_en_lapiz: bool,
     /// Longitud de la salida afilada, en píxeles (se aplica al soltar).
     pub salida: f32,
     /// Borde irregular (0..=1): el grosor ondula a lo largo del trazo, como
@@ -193,9 +175,7 @@ impl Default for BrushSettings {
             velocidad_tamano: 0.0,
             entrada: 0.0,
             bordes_humedos: 0.0,
-            estabilizador: ModoEstabilizador::Suavizado,
-            estab_velocidad: false,
-            correccion: 0.0,
+            terminar_en_lapiz: true,
             salida: 0.0,
             rugosidad: 0.0,
             agotamiento: 0.0,

@@ -52,7 +52,8 @@ pub const P_OPACIDAD: &str = "Opacidad";
 pub const P_FLUJO: &str = "Flujo";
 pub const P_DUREZA: &str = "Dureza";
 pub const P_ESPACIADO: &str = "Espaciado";
-pub const P_SUAVIZADO: &str = "Suavizado";
+pub const P_ESTABILIZADOR: &str = "Estabilizador";
+pub const AYUDA_ESTABILIZADOR: &str = "Estabilizador por tiempo, al estilo de PaintTool SAI: quita el temblor de la mano y, si dejas el lápiz quieto, el trazo termina de llegar a él. Los mangakas suelen entintar entre el 20 y el 50 %.";
 pub const P_PRESION: &str = "Con presión";
 pub const P_PRESION_TAMANO: &str = "tamaño";
 pub const P_PRESION_OPACIDAD: &str = "opacidad";
@@ -69,7 +70,6 @@ pub const P_AYUDA_GIRAR: &str =
 // Paneles
 pub const PANEL_COLOR: &str = "Color";
 pub const PANEL_CAPAS: &str = "Capas";
-pub const PANEL_HISTORIAL: &str = "Historial";
 pub const COLOR_PRINCIPAL: &str = "Principal";
 pub const COLOR_SECUNDARIO: &str = "Secundario";
 pub const COLOR_INTERCAMBIAR: &str = "⇄";
@@ -100,7 +100,6 @@ pub const HIS_FUSIONAR: &str = "Fusionar hacia abajo";
 pub const HIS_RENOMBRAR: &str = "Renombrar capa";
 pub const HIS_VISIBILIDAD: &str = "Visibilidad de capa";
 pub const HIS_OPACIDAD: &str = "Opacidad de capa";
-pub const HIS_VACIO: &str = "Sin cambios todavía";
 
 // Menús
 pub const M_ARCHIVO: &str = "Archivo";

@@ -11,7 +11,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::generador;
-use crate::settings::{BrushSettings, ModoAngulo, ModoEstabilizador, ModoPincel, ModoTextura};
+use crate::settings::{BrushSettings, ModoAngulo, ModoPincel, ModoTextura};
 use crate::tip::Recursos;
 
 /// Un pincel con nombre.
@@ -281,7 +281,6 @@ pub fn integrados() -> Vec<Pincel> {
         hardness: 1.0,
         spacing: 0.04,
         smoothing: 0.45,
-        estab_velocidad: true,
         entrada: entra,
         salida: sale,
         ..d()
@@ -298,7 +297,7 @@ pub fn integrados() -> Vec<Pincel> {
         "Pluma G firme",
         m,
         BrushSettings {
-            correccion: 0.35,
+            smoothing: 0.55,
             ..pluma(6.0, 0.3, 10.0, 28.0)
         },
     ));
@@ -325,9 +324,7 @@ pub fn integrados() -> Vec<Pincel> {
         "Entintado limpio",
         m,
         BrushSettings {
-            estabilizador: ModoEstabilizador::Cuerda,
-            smoothing: 0.35,
-            correccion: 0.5,
+            smoothing: 0.6,
             ..pluma(6.0, 0.08, 16.0, 40.0)
         },
     ));
@@ -336,9 +333,7 @@ pub fn integrados() -> Vec<Pincel> {
         "Mechones de pelo",
         m,
         BrushSettings {
-            estabilizador: ModoEstabilizador::Promedio,
-            smoothing: 0.4,
-            correccion: 0.3,
+            smoothing: 0.5,
             ..pluma(6.0, 0.02, 30.0, 90.0)
         },
     ));
@@ -347,9 +342,7 @@ pub fn integrados() -> Vec<Pincel> {
         "Líneas de efecto",
         m,
         BrushSettings {
-            estabilizador: ModoEstabilizador::Cuerda,
-            smoothing: 0.55,
-            correccion: 0.7,
+            smoothing: 0.75,
             size_pressure: false,
             ..pluma(5.0, 1.0, 60.0, 160.0)
         },
@@ -360,7 +353,6 @@ pub fn integrados() -> Vec<Pincel> {
         m,
         BrushSettings {
             size_pressure: false,
-            estabilizador: ModoEstabilizador::Cuerda,
             smoothing: 0.3,
             ..pluma(2.0, 1.0, 0.0, 0.0)
         },
@@ -371,7 +363,6 @@ pub fn integrados() -> Vec<Pincel> {
         m,
         BrushSettings {
             size_pressure: false,
-            estabilizador: ModoEstabilizador::Cuerda,
             smoothing: 0.3,
             ..pluma(6.0, 1.0, 0.0, 0.0)
         },
@@ -615,7 +606,7 @@ pub fn integrados() -> Vec<Pincel> {
         "Tinta",
         BrushSettings {
             velocidad_tamano: 0.25,
-            correccion: 0.3,
+            smoothing: 0.45,
             salida: 24.0,
             ..tinta(8.0, 0.1)
         },
@@ -625,9 +616,7 @@ pub fn integrados() -> Vec<Pincel> {
         "Tinta estabilizada",
         "Tinta",
         BrushSettings {
-            estabilizador: ModoEstabilizador::Cuerda,
-            smoothing: 0.5,
-            correccion: 0.4,
+            smoothing: 0.65,
             ..tinta(7.0, 0.15)
         },
     ));
@@ -1804,7 +1793,6 @@ pub fn integrados() -> Vec<Pincel> {
             hardness: 1.0,
             spacing: 0.04,
             smoothing: 0.35,
-            estab_velocidad: true,
             velocidad_tamano: 0.35,
             rugosidad: 0.15,
             entrada: 18.0,
