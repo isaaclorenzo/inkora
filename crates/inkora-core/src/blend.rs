@@ -124,7 +124,8 @@ impl BlendMode {
     }
 
     pub fn todos() -> impl Iterator<Item = BlendMode> {
-        std::iter::once(BlendMode::PassThrough).chain(Self::GRUPOS.iter().flat_map(|g| g.iter().copied()))
+        std::iter::once(BlendMode::PassThrough)
+            .chain(Self::GRUPOS.iter().flat_map(|g| g.iter().copied()))
     }
 
     /// Nombre en la interfaz.
@@ -318,7 +319,11 @@ pub fn mezclar(m: BlendMode, b: [f32; 3], s: [f32; 3]) -> [f32; 3] {
                 b
             }
         }
-        _ => [canal(m, b[0], s[0]), canal(m, b[1], s[1]), canal(m, b[2], s[2])],
+        _ => [
+            canal(m, b[0], s[0]),
+            canal(m, b[1], s[1]),
+            canal(m, b[2], s[2]),
+        ],
     }
 }
 

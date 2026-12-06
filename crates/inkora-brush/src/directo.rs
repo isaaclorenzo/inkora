@@ -64,12 +64,9 @@ impl DirectBuffer {
 
     fn preparar(&mut self, grid: &TileGrid, r: IRect) {
         for c in r.tiles() {
-            if !self.trabajo.contains_key(&c) {
+            if let std::collections::hash_map::Entry::Vacant(e) = self.trabajo.entry(c) {
                 let o = grid.get(c).cloned();
-                self.trabajo.insert(
-                    c,
-                    o.as_deref().cloned().unwrap_or_else(Tile::transparent),
-                );
+                e.insert(o.as_deref().cloned().unwrap_or_else(Tile::transparent));
                 self.originales.insert(c, o);
             }
             self.dirty.insert(c);
@@ -94,7 +91,9 @@ impl DirectBuffer {
         let mut n = 0usize;
         forma.recorrer(d, caja, |x, y, m, _| {
             n += 1;
-            if paso > 1 && (x as usize % paso != 0 || y as usize % paso != 0) {
+            if paso > 1
+                && (!(x as usize).is_multiple_of(paso) || !(y as usize).is_multiple_of(paso))
+            {
                 return;
             }
             let p = self.px(x, y);
@@ -126,7 +125,8 @@ impl DirectBuffer {
                     let bajo = self.muestrear(d, forma, p.clip);
                     let r = *self.reservorio.get_or_insert(bajo);
                     let largo = s.largo_difuminado.clamp(0.0, 1.0);
-                    let nuevo: [f32; 4] = std::array::from_fn(|i| r[i] * largo + bajo[i] * (1.0 - largo));
+                    let nuevo: [f32; 4] =
+                        std::array::from_fn(|i| r[i] * largo + bajo[i] * (1.0 - largo));
                     self.reservorio = Some(nuevo);
                     r
                 }
@@ -327,7 +327,12 @@ mod tests {
             sel: None,
             clip: IRect::new(0, 0, 64, 64),
         };
-        b.apply_dabs(&vec![Dab::redonda(10.0, 10.0, 5.0, 0.2, 1.0); 30], &forma, &g, &p);
+        b.apply_dabs(
+            &vec![Dab::redonda(10.0, 10.0, 5.0, 0.2, 1.0); 30],
+            &forma,
+            &g,
+            &p,
+        );
         b.commit(&mut g);
         let px = g.pixel(10, 10);
         assert!(px[0] > 240, "se acumula: {px:?}");

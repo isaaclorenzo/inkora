@@ -28,7 +28,10 @@ pub enum Ajuste {
         colorear: bool,
     },
     /// −1..1
-    BrilloContraste { brillo: f32, contraste: f32 },
+    BrilloContraste {
+        brillo: f32,
+        contraste: f32,
+    },
     /// Entrada negro/blanco y salida en 0..1, gamma 0.1..10.
     Niveles {
         negro: f32,
@@ -37,25 +40,48 @@ pub enum Ajuste {
         salida_negro: f32,
         salida_blanco: f32,
     },
-    Posterizar { niveles: u8 },
-    Umbral { valor: f32 },
+    Posterizar {
+        niveles: u8,
+    },
+    Umbral {
+        valor: f32,
+    },
     /// Tonos medios, −1..1 por eje.
-    BalanceColor { cian_rojo: f32, magenta_verde: f32, amarillo_azul: f32 },
+    BalanceColor {
+        cian_rojo: f32,
+        magenta_verde: f32,
+        amarillo_azul: f32,
+    },
     /// Lo claro se vuelve transparente: ideal para escanear dibujos a lápiz.
     LuminosidadAOpacidad,
     /// Cambia el color de todo lo pintado conservando el alfa.
-    Colorear { r: f32, g: f32, b: f32 },
+    Colorear {
+        r: f32,
+        g: f32,
+        b: f32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Filtro {
     Ajuste(Ajuste),
     /// Radio en píxeles.
-    Desenfoque { radio: f32 },
+    Desenfoque {
+        radio: f32,
+    },
     /// Máscara de enfoque.
-    Enfocar { cantidad: f32, radio: f32 },
-    Ruido { cantidad: f32, mono: bool, semilla: u32 },
-    Mosaico { lado: u32 },
+    Enfocar {
+        cantidad: f32,
+        radio: f32,
+    },
+    Ruido {
+        cantidad: f32,
+        mono: bool,
+        semilla: u32,
+    },
+    Mosaico {
+        lado: u32,
+    },
 }
 
 #[inline]
@@ -176,7 +202,11 @@ impl Ajuste {
                 let f = |c: f32| (1.0 - (1.0 - c) / (1.0 - l).max(1e-4)).clamp(0.0, 1.0);
                 (f(r), f(g), f(b), na)
             }
-            Colorear { r: cr, g: cg, b: cb } => (cr, cg, cb, a),
+            Colorear {
+                r: cr,
+                g: cg,
+                b: cb,
+            } => (cr, cg, cb, a),
         };
         a_premul(r, g, b, a)
     }
@@ -294,13 +324,23 @@ fn vecindad(
         return Resultado::default();
     }
     // El desenfoque se extiende fuera de lo pintado.
-    let zona = IRect::new(zona.x0 - r * 2, zona.y0 - r * 2, zona.x1 + r * 2, zona.y1 + r * 2)
-        .intersect(&limites);
+    let zona = IRect::new(
+        zona.x0 - r * 2,
+        zona.y0 - r * 2,
+        zona.x1 + r * 2,
+        zona.y1 + r * 2,
+    )
+    .intersect(&limites);
     if zona.is_empty() {
         return Resultado::default();
     }
-    let lectura = IRect::new(zona.x0 - r * 3, zona.y0 - r * 3, zona.x1 + r * 3, zona.y1 + r * 3)
-        .intersect(&limites.union(&grid.bounds()));
+    let lectura = IRect::new(
+        zona.x0 - r * 3,
+        zona.y0 - r * 3,
+        zona.x1 + r * 3,
+        zona.y1 + r * 3,
+    )
+    .intersect(&limites.union(&grid.bounds()));
     let (w, h) = (lectura.width() as usize, lectura.height() as usize);
     let denso = denso_de(grid, lectura);
     let caja = ((radio / 1.73).max(0.5)).round().max(1.0) as usize;
@@ -324,7 +364,10 @@ fn vecindad(
         .into_par_iter()
         .filter(|c| sel.is_none_or(|s| s.tile(*c).is_some()))
         .filter_map(|c| {
-            let orig = grid.get(c).map(|t| (**t).clone()).unwrap_or_else(Tile::transparent);
+            let orig = grid
+                .get(c)
+                .map(|t| (**t).clone())
+                .unwrap_or_else(Tile::transparent);
             let mut t = orig.clone();
             let (ox, oy) = c.origin();
             let mut cambia = false;
@@ -404,8 +447,11 @@ fn mosaico(grid: &TileGrid, sel: Option<&Mask>, lado: i32) -> Resultado {
     }
     zona.tiles()
         .filter(|c| sel.is_none_or(|s| s.tile(*c).is_some()))
-        .filter_map(|c| {
-            let orig = grid.get(c).map(|t| (**t).clone()).unwrap_or_else(Tile::transparent);
+        .map(|c| {
+            let orig = grid
+                .get(c)
+                .map(|t| (**t).clone())
+                .unwrap_or_else(Tile::transparent);
             let mut t = orig.clone();
             let (ox, oy) = c.origin();
             for y in 0..TILE {
@@ -421,7 +467,7 @@ fn mosaico(grid: &TileGrid, sel: Option<&Mask>, lado: i32) -> Resultado {
                 }
             }
             mezclar_mascara(&orig, &mut t, sel.and_then(|s| s.tile(c)));
-            Some((c, (!t.is_empty()).then_some(t)))
+            (c, (!t.is_empty()).then_some(t))
         })
         .collect()
 }
@@ -437,8 +483,8 @@ pub fn box_blur_f32(v: &mut [f32], w: usize, h: usize, r: usize) {
         let copia = fila.to_vec();
         let at = |i: isize| copia[i.clamp(0, w as isize - 1) as usize];
         let mut s: f32 = (-(r as isize)..=r as isize).map(at).sum();
-        for x in 0..w {
-            fila[x] = s / d;
+        for (x, v) in fila.iter_mut().enumerate() {
+            *v = s / d;
             s += at(x as isize + r as isize + 1) - at(x as isize - r as isize);
         }
     });
@@ -527,7 +573,8 @@ mod tests {
         let mut g = TileGrid::new();
         for y in 0..64 {
             for x in 0..64 {
-                g.tile_mut(TileCoord::new(0, 0)).set(x, y, [200, 100, 50, 255]);
+                g.tile_mut(TileCoord::new(0, 0))
+                    .set(x, y, [200, 100, 50, 255]);
             }
         }
         g
@@ -562,7 +609,8 @@ mod tests {
     #[test]
     fn desenfoque_extiende_el_borde() {
         let mut g = TileGrid::new();
-        g.tile_mut(TileCoord::new(0, 0)).set(32, 32, [255, 255, 255, 255]);
+        g.tile_mut(TileCoord::new(0, 0))
+            .set(32, 32, [255, 255, 255, 255]);
         let r = aplicar(
             &g,
             &Filtro::Desenfoque { radio: 4.0 },
@@ -595,7 +643,10 @@ mod tests {
         for a in ajustes {
             for p in [[10, 20, 30, 40], [255, 0, 128, 255], [0, 0, 0, 1]] {
                 let q = a.px(p);
-                assert!(q[0] <= q[3] && q[1] <= q[3] && q[2] <= q[3], "{a:?} {p:?} {q:?}");
+                assert!(
+                    q[0] <= q[3] && q[1] <= q[3] && q[2] <= q[3],
+                    "{a:?} {p:?} {q:?}"
+                );
             }
         }
     }

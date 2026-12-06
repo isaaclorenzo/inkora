@@ -277,7 +277,9 @@ impl Document {
             .map(Some)
             .collect();
         for &(id, parent) in orden {
-            if let Some(pos) = antes.iter().position(|l| l.as_ref().is_some_and(|l| l.id == id))
+            if let Some(pos) = antes
+                .iter()
+                .position(|l| l.as_ref().is_some_and(|l| l.id == id))
                 && let Some(mut l) = antes[pos].take()
             {
                 l.parent = parent;

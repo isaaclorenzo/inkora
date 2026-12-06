@@ -46,8 +46,8 @@ pub fn region(
             let (ox, oy) = c.origin();
             let fin = ((ox + TILE - clip.x0) as usize).min(w);
             if let Some(t) = referencia.get(c) {
-                for k in x..fin {
-                    fila[k] = t.px[((py - oy) * TILE + (clip.x0 + k as i32 - ox)) as usize];
+                for (k, v) in fila.iter_mut().enumerate().take(fin).skip(x) {
+                    *v = t.px[((py - oy) * TILE + (clip.x0 + k as i32 - ox)) as usize];
                 }
             }
             x = fin;
@@ -120,7 +120,9 @@ pub fn pintar_mascara(grid: &TileGrid, m: &Mask, color: Px, proteger_alfa: bool)
             if proteger_alfa && orig.is_none() {
                 return None;
             }
-            let mut t = orig.map(|t| (**t).clone()).unwrap_or_else(Tile::transparent);
+            let mut t = orig
+                .map(|t| (**t).clone())
+                .unwrap_or_else(Tile::transparent);
             for (p, &k) in t.px.iter_mut().zip(mt.iter()) {
                 if k == 0 {
                     continue;
@@ -148,8 +150,8 @@ pub fn escalar_a_alfa(p: &mut Px, a: u8) {
     }
     let f = a as u32;
     let d = p[3] as u32;
-    for c in 0..3 {
-        p[c] = ((p[c] as u32 * f + d / 2) / d).min(f) as u8;
+    for v in p.iter_mut().take(3) {
+        *v = ((*v as u32 * f + d / 2) / d).min(f) as u8;
     }
     p[3] = a;
 }
@@ -250,7 +252,9 @@ pub fn degradado(
             if proteger_alfa && orig.is_none() {
                 return None;
             }
-            let mut t = orig.map(|t| (**t).clone()).unwrap_or_else(Tile::transparent);
+            let mut t = orig
+                .map(|t| (**t).clone())
+                .unwrap_or_else(Tile::transparent);
             let (ox, oy) = c.origin();
             let r = IRect::of_tile(c).intersect(&zona);
             for y in r.y0..r.y1 {

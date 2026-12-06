@@ -373,7 +373,8 @@ impl StrokeEngine {
         let dinamicas = s.tiene_dinamicas();
         let color = s.jitter_tono > 0.0 || s.jitter_saturacion > 0.0 || s.jitter_valor > 0.0;
         for _ in 0..n {
-            let (mut x, mut y, mut r, mut op, mut ang) = (p.x, p.y, diametro * 0.5, opacity, base_angulo);
+            let (mut x, mut y, mut r, mut op, mut ang) =
+                (p.x, p.y, diametro * 0.5, opacity, base_angulo);
             if dinamicas {
                 if s.jitter_tamano > 0.0 {
                     r *= (1.0 - s.jitter_tamano * self.azar.f()).max(0.05);
@@ -523,6 +524,10 @@ mod tests {
         let pts: Vec<_> = (0..=10).map(|i| (50.0, i as f32 * 10.0, 1.0)).collect();
         let dabs = trazo(s, &pts);
         let d = dabs[dabs.len() / 2];
-        assert!((d.angle - std::f32::consts::FRAC_PI_2).abs() < 0.05, "{}", d.angle);
+        assert!(
+            (d.angle - std::f32::consts::FRAC_PI_2).abs() < 0.05,
+            "{}",
+            d.angle
+        );
     }
 }

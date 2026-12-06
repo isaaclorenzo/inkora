@@ -1,11 +1,13 @@
 //! Bucle principal: ventana, entrada (lápiz, ratón, teclado), interfaz y presentación.
 
 use std::num::NonZeroU32;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use egui::ViewportId;
-use inkora_core::{Color, LayerProps};
+use inkora_brush::InputPoint;
+use inkora_core::{Afin, Color, LayerProps, Mask, MaskOp};
 use inkora_input::{PenPhase, PenSample, PointerKind};
 use inkora_render::LienzoGpu;
 #[cfg(windows)]
@@ -13,29 +15,31 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
-use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
+use winit::keyboard::{Key, ModifiersState, NamedKey};
 use winit::window::{Fullscreen, Window, WindowId};
 
-use crate::archivo::{Accion, Autoguardado};
+use crate::archivo::Autoguardado;
+use crate::comandos::{Atajo, Atajos, Comando};
 use crate::depuracion::Estadisticas;
-use crate::herramientas::{Herramienta, Herramientas};
-use crate::interfaz::DialogoNuevo;
+use crate::dialogos::Dialogo;
+use crate::herramientas::{FormaMarco, Herramienta, Herramientas, ModoLazo};
 use crate::lienzo::Lienzo;
+use crate::preferencias::Preferencias;
 use crate::{gfx, sistema, textos as t};
-
-/// Documento con el que arranca la aplicación.
-const DOC_INICIAL: (u32, u32) = (2480, 3508);
 
 pub struct App {
     inicio: Instant,
     activa: Option<Activa>,
+    /// Archivo pasado por la línea de órdenes (doble clic en un `.ink`).
+    abrir: Option<PathBuf>,
 }
 
 impl App {
-    pub fn new(inicio: Instant) -> Self {
+    pub fn new(inicio: Instant, abrir: Option<PathBuf>) -> Self {
         Self {
             inicio,
             activa: None,
+            abrir,
         }
     }
 }
@@ -48,15 +52,47 @@ pub(crate) enum Captura {
     Interfaz,
 }
 
-/// Qué hace el arrastre en curso sobre el lienzo. Las posiciones están en
-/// píxeles físicos relativos al visor.
+/// Asa de la transformación libre.
 #[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum Asa {
+    Mover,
+    Rotar,
+    /// Esquina o borde: (−1, 0 o 1) en x e y respecto al centro.
+    Escalar(i8, i8),
+}
+
+/// Qué hace el arrastre en curso sobre el lienzo. Las posiciones de vista
+/// están en píxeles físicos del visor; las de documento, en píxeles del documento.
+#[derive(Clone, PartialEq, Debug)]
 pub(crate) enum Gesto {
-    Pintar { color: Color, borrar: bool },
+    Pintar {
+        color: Color,
+    },
     Desplazar((f64, f64)),
-    Zoom { ancla: (f64, f64), y: f64 },
+    Zoom {
+        ancla: (f64, f64),
+        y: f64,
+    },
     Rotar(f64),
     Cuentagotas,
+    Marco {
+        inicio: (f64, f64),
+        fin: (f64, f64),
+        op: MaskOp,
+    },
+    Lazo {
+        puntos: Vec<(f32, f32)>,
+        op: MaskOp,
+    },
+    Degradado {
+        inicio: (f64, f64),
+        fin: (f64, f64),
+    },
+    Transformar {
+        asa: Asa,
+        inicio: (f64, f64),
+        m0: Afin,
+    },
 }
 
 pub(crate) struct Activa {
@@ -76,6 +112,8 @@ pub(crate) struct Activa {
     /// Esquina del visor en píxeles físicos del área cliente.
     pub(crate) origen: (f64, f64),
 
+    pub(crate) prefs: Preferencias,
+    pub(crate) atajos: Atajos,
     pub(crate) lienzo: Lienzo,
     pub(crate) herramientas: Herramientas,
     pub(crate) gesto: Option<Gesto>,
@@ -83,17 +121,31 @@ pub(crate) struct Activa {
     pub(crate) cursor: Option<(f64, f64)>,
     pub(crate) espacio: bool,
     pub(crate) mods: ModifiersState,
+    /// Último punto pintado (Mayús + clic traza una recta desde él).
+    pub(crate) ultimo_punto: Option<(f64, f64)>,
+    /// Vértices del lazo poligonal en curso (documento).
+    pub(crate) poligono: Vec<(f32, f32)>,
 
     pub(crate) paneles: bool,
     pub(crate) pantalla_completa: bool,
-    pub(crate) nuevo: Option<DialogoNuevo>,
+    pub(crate) dialogo: Option<Dialogo>,
+    pub(crate) editor_pincel: bool,
+    pub(crate) ver_referencias: bool,
     pub(crate) ver_atajos: bool,
     pub(crate) ver_acerca: bool,
     pub(crate) props_pendientes: Option<(usize, LayerProps)>,
     pub(crate) hex: String,
     pub(crate) salir: bool,
+    pub(crate) categoria: String,
+    pub(crate) renombrando: Option<(usize, String)>,
+    pub(crate) ultimo_filtro: Option<(inkora_core::filters::Filtro, &'static str)>,
+    pub(crate) cache: crate::interfaz::Cache,
 
-    pub(crate) accion: Option<Accion>,
+    pub(crate) accion: Option<Comando>,
+    pub(crate) archivos_soltados: Vec<PathBuf>,
+    pub(crate) abrir_reciente: Option<PathBuf>,
+    /// Copia interna por si el portapapeles del sistema no está disponible.
+    pub(crate) portapapeles: Option<(u32, u32, Vec<u8>)>,
     pub(crate) auto: Autoguardado,
     pub(crate) recuperables: Vec<inkora_io::Recuperable>,
     pub(crate) titulo_actual: String,
@@ -105,7 +157,12 @@ impl ApplicationHandler for App {
             return;
         }
         match Activa::crear(event_loop, self.inicio) {
-            Ok(a) => self.activa = Some(a),
+            Ok(mut a) => {
+                if let Some(r) = self.abrir.take() {
+                    a.abrir_ruta(&r);
+                }
+                self.activa = Some(a);
+            }
             Err(e) => {
                 log::error!("No se pudo iniciar: {e:#}");
                 sistema::mensaje_error(&format!("{}\n\n{e:#}", t::ERROR_GPU));
@@ -126,7 +183,7 @@ impl ApplicationHandler for App {
         };
         match &event {
             WindowEvent::CloseRequested => {
-                a.pedir(Accion::Salir);
+                a.pedir(Comando::Salir);
                 return;
             }
             WindowEvent::RedrawRequested => {
@@ -145,6 +202,10 @@ impl ApplicationHandler for App {
                 a.espacio = false;
                 a.mods = ModifiersState::empty();
             }
+            WindowEvent::DroppedFile(ruta) => {
+                a.archivos_soltados.push(ruta.clone());
+                a.window.request_redraw();
+            }
             _ => {}
         }
 
@@ -155,14 +216,20 @@ impl ApplicationHandler for App {
 
         match event {
             WindowEvent::ModifiersChanged(m) => a.mods = m.state(),
-            WindowEvent::KeyboardInput { event: k, .. } => a.tecla(&k),
+            WindowEvent::KeyboardInput { event: k, .. } => {
+                if k.logical_key == Key::Named(NamedKey::Space) {
+                    a.espacio =
+                        k.state == ElementState::Pressed && !a.ctx.egui_wants_keyboard_input();
+                    a.window.request_redraw();
+                }
+            }
             WindowEvent::CursorMoved { position, .. } => {
                 a.cursor = Some((position.x, position.y));
                 if a.captura == Captura::Lienzo {
                     a.muestras
                         .push(PenSample::mouse(position.x, position.y, PenPhase::Move));
-                    a.window.request_redraw();
                 }
+                a.window.request_redraw();
             }
             WindowEvent::CursorLeft { .. } => {
                 if a.captura != Captura::Lienzo {
@@ -217,6 +284,7 @@ impl ApplicationHandler for App {
 
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
         if let Some(mut a) = self.activa.take() {
+            a.guardar_prefs();
             #[cfg(windows)]
             drop(a.lapiz.take());
             a.painter.destroy();
@@ -228,11 +296,12 @@ impl ApplicationHandler for App {
 
 impl Activa {
     fn crear(event_loop: &ActiveEventLoop, inicio: Instant) -> anyhow::Result<Self> {
+        let prefs = Preferencias::cargar();
         #[cfg_attr(not(windows), allow(unused_mut))]
         let mut attrs = Window::default_attributes()
             .with_title(t::NOMBRE_APP)
             .with_inner_size(winit::dpi::LogicalSize::new(1440.0, 900.0))
-            .with_min_inner_size(winit::dpi::LogicalSize::new(640.0, 400.0))
+            .with_min_inner_size(winit::dpi::LogicalSize::new(800.0, 500.0))
             .with_maximized(true)
             .with_visible(false)
             .with_theme(Some(winit::window::Theme::Dark));
@@ -250,9 +319,15 @@ impl Activa {
         );
 
         let ctx = egui::Context::default();
-        crate::tema::aplicar(&ctx);
+        crate::tema::fuentes(&ctx);
+        crate::tema::aplicar(&ctx, &prefs);
 
-        let config = gfx::configuracion(gfx::PreferenciaGpu::Integrada, false);
+        let preferencia = if prefs.gpu_dedicada {
+            gfx::PreferenciaGpu::Dedicada
+        } else {
+            gfx::PreferenciaGpu::Integrada
+        };
+        let config = gfx::configuracion(preferencia, false);
         let opciones = egui_wgpu::RendererOptions {
             msaa_samples: 1,
             depth_stencil_format: None,
@@ -275,7 +350,12 @@ impl Activa {
             inicio.elapsed().as_secs_f64() * 1000.0
         );
 
-        let lienzo = Lienzo::nuevo(DOC_INICIAL.0, DOC_INICIAL.1, Color::WHITE);
+        let lienzo = Lienzo::nuevo(
+            prefs.ultimo_ancho,
+            prefs.ultimo_alto,
+            Color::WHITE,
+            prefs.ultimo_dpi,
+        );
         let lienzo_gpu = LienzoGpu::new(
             &estado_gpu.device,
             estado_gpu.target_format,
@@ -316,6 +396,26 @@ impl Activa {
         let mut stats = Estadisticas::default();
         stats.gpu = gpu;
 
+        // Biblioteca de pinceles: los integrados y los del usuario.
+        let mut biblioteca = inkora_brush::Biblioteca::integrada();
+        let avisos = inkora_io::pinceles::cargar_usuario(
+            &mut biblioteca,
+            &inkora_io::pinceles::carpeta_usuario(),
+        );
+        for a in avisos {
+            log::warn!("Pincel de usuario ignorado: {a}");
+        }
+        let herramientas = Herramientas::new(&prefs, biblioteca);
+        let categoria = herramientas
+            .biblioteca
+            .buscar(&herramientas.pincel)
+            .map(|p| p.categoria.clone())
+            .unwrap_or_else(|| "Tinta".into());
+        let atajos = Atajos::new(&prefs.atajos);
+        let mut auto = Autoguardado::new();
+        auto.intervalo = Duration::from_secs(prefs.autoguardado_min.max(1) as u64 * 60);
+        auto.activo = prefs.autoguardado_min > 0;
+
         let mut activa = Self {
             window,
             painter,
@@ -331,29 +431,54 @@ impl Activa {
             lienzo_rect: egui::Rect::NOTHING,
             lienzo_capa: None,
             origen: (0.0, 0.0),
+            prefs,
+            atajos,
             lienzo,
-            herramientas: Herramientas::default(),
+            herramientas,
             gesto: None,
             cursor: None,
             espacio: false,
             mods: ModifiersState::empty(),
+            ultimo_punto: None,
+            poligono: Vec::new(),
             paneles: true,
             pantalla_completa: false,
-            nuevo: None,
+            dialogo: None,
+            editor_pincel: false,
+            ver_referencias: false,
             ver_atajos: false,
             ver_acerca: false,
             props_pendientes: None,
             hex: String::new(),
             salir: false,
+            categoria,
+            renombrando: None,
+            ultimo_filtro: None,
+            cache: Default::default(),
             accion: None,
-            auto: Autoguardado::new(),
+            archivos_soltados: Vec::new(),
+            abrir_reciente: None,
+            portapapeles: None,
+            auto,
             recuperables: crate::archivo::recuperables(),
             titulo_actual: String::new(),
         };
+        activa.aplicar_historial();
         activa.titulo();
         // Una ventana oculta no recibe WM_PAINT: el primer fotograma se dibuja a mano.
         activa.dibujar(event_loop, inicio);
         Ok(activa)
+    }
+
+    pub(crate) fn aplicar_historial(&mut self) {
+        self.lienzo.historial.budget = self.prefs.historial_mb as usize * 1024 * 1024;
+        self.lienzo.historial.max_steps = self.prefs.historial_pasos as usize;
+    }
+
+    pub(crate) fn guardar_prefs(&mut self) {
+        self.herramientas.recordar(&mut self.prefs);
+        self.prefs.atajos = self.atajos.cambios();
+        self.prefs.guardar();
     }
 
     pub(crate) fn en_lienzo(&self, pos: egui::Pos2) -> bool {
@@ -370,6 +495,11 @@ impl Activa {
             self.lienzo.vista.visor.0 / 2.0,
             self.lienzo.vista.visor.1 / 2.0,
         )
+    }
+
+    /// Centro de la vista en coordenadas del documento.
+    pub(crate) fn centro_doc(&self) -> (f64, f64) {
+        self.lienzo.vista.pantalla_a_doc(self.centro_visor())
     }
 
     fn angulo(&self, v: (f64, f64)) -> f64 {
@@ -444,12 +574,30 @@ impl Activa {
         self.egui.egui_input_mut().events.extend(eventos);
     }
 
+    fn punto(&self, s: &PenSample, doc: (f64, f64)) -> InputPoint {
+        let mut p = InputPoint::new(doc.0 as f32, doc.1 as f32, s.pressure.clamp(0.0, 1.0));
+        p.tilt_x = s.tilt_x;
+        p.tilt_y = s.tilt_y;
+        p.rotation = s.rotation;
+        p.time = s.time_us as f64 / 1e6;
+        p
+    }
+
+    /// Operación de selección según los modificadores (como en Photoshop).
+    fn op_seleccion(&self) -> MaskOp {
+        match (self.mods.shift_key(), self.mods.alt_key()) {
+            (true, true) => MaskOp::Intersect,
+            (true, false) => MaskOp::Add,
+            (false, true) => MaskOp::Subtract,
+            _ => self.herramientas.sel_op,
+        }
+    }
+
     fn empezar_gesto(&mut self, s: &PenSample) {
         let v = self.a_visor(s.x, s.y);
-        let pintar = |h: &Herramientas, borrar: bool| Gesto::Pintar {
-            color: h.color,
-            borrar,
-        };
+        let doc = self.lienzo.vista.pantalla_a_doc(v);
+        let h = self.herramientas.activa;
+        // Navegación temporal: tienen prioridad.
         let gesto = if s.barrel {
             Gesto::Desplazar(v)
         } else if self.espacio {
@@ -460,53 +608,222 @@ impl Activa {
             } else {
                 Gesto::Desplazar(v)
             }
+        } else if let Some(g) = self.gesto_transformacion(v, doc) {
+            g
         } else if s.eraser {
-            pintar(&self.herramientas, true)
-        } else if self.mods.alt_key() {
+            self.empezar_trazo(s, doc, Herramienta::Borrador);
+            Gesto::Pintar {
+                color: self.herramientas.color,
+            }
+        } else if self.mods.alt_key()
+            && (h.pinta() || h == Herramienta::Relleno || h == Herramienta::Degradado)
+        {
             Gesto::Cuentagotas
         } else {
-            match self.herramientas.activa {
-                Herramienta::Pincel | Herramienta::Lapiz => pintar(&self.herramientas, false),
-                Herramienta::Borrador => pintar(&self.herramientas, true),
+            match h {
+                Herramienta::Pincel | Herramienta::Borrador => {
+                    self.empezar_trazo(s, doc, h);
+                    Gesto::Pintar {
+                        color: self.herramientas.color,
+                    }
+                }
                 Herramienta::Cuentagotas => Gesto::Cuentagotas,
                 Herramienta::Mano => Gesto::Desplazar(v),
                 Herramienta::Lupa => Gesto::Zoom { ancla: v, y: v.1 },
                 Herramienta::GirarVista => Gesto::Rotar(self.angulo(v)),
-            }
-        };
-        match gesto {
-            Gesto::Pintar { color, borrar } => {
-                let h = if borrar {
-                    Herramienta::Borrador
-                } else {
-                    self.herramientas.activa
-                };
-                let doc = self.lienzo.vista.pantalla_a_doc(v);
-                if let Some(ajustes) = self.herramientas.ajustes(h) {
-                    self.lienzo.empezar_trazo(
-                        doc,
-                        s.pressure,
-                        ajustes,
-                        &self.herramientas.curva,
-                        color,
-                    );
+                Herramienta::Marco => Gesto::Marco {
+                    inicio: doc,
+                    fin: doc,
+                    op: self.op_seleccion(),
+                },
+                Herramienta::Lazo if self.herramientas.lazo == ModoLazo::Libre => Gesto::Lazo {
+                    puntos: vec![(doc.0 as f32, doc.1 as f32)],
+                    op: self.op_seleccion(),
+                },
+                Herramienta::Lazo => {
+                    self.clic_poligono(doc);
+                    return;
+                }
+                Herramienta::Varita => {
+                    let op = self.op_seleccion();
+                    let h = &self.herramientas;
+                    let m = self.lienzo.region(doc, h.tolerancia, h.contiguo, h.muestra);
+                    let m = if self.herramientas.sel_suave {
+                        m.feather(0.6, self.lienzo.bounds())
+                    } else {
+                        m
+                    };
+                    self.lienzo.seleccionar(m, op);
+                    return;
+                }
+                Herramienta::Relleno => {
+                    let h = &self.herramientas;
+                    let (color, tol, cont, mu, exp) =
+                        (h.color, h.tolerancia, h.contiguo, h.muestra, h.expandir);
+                    self.lienzo.rellenar(doc, color, tol, cont, mu, exp);
+                    return;
+                }
+                Herramienta::Degradado => Gesto::Degradado {
+                    inicio: doc,
+                    fin: doc,
+                },
+                Herramienta::Mover => {
+                    if self.lienzo.empezar_transformacion(true) {
+                        let m0 = self
+                            .lienzo
+                            .transformacion
+                            .as_ref()
+                            .map(|t| t.m)
+                            .unwrap_or(Afin::IDENTIDAD);
+                        Gesto::Transformar {
+                            asa: Asa::Mover,
+                            inicio: doc,
+                            m0,
+                        }
+                    } else {
+                        return;
+                    }
                 }
             }
-            Gesto::Cuentagotas => self.cuentagotas(v),
-            _ => {}
+        };
+        if gesto == Gesto::Cuentagotas {
+            self.cuentagotas(v);
         }
         self.gesto = Some(gesto);
     }
 
+    fn empezar_trazo(&mut self, s: &PenSample, doc: (f64, f64), h: Herramienta) {
+        let Some(pincel) = self.herramientas.resuelto(h) else {
+            return;
+        };
+        let color = self.herramientas.color;
+        let recta = self.mods.shift_key().then_some(self.ultimo_punto).flatten();
+        let curva = self.herramientas.curva.clone();
+        match recta {
+            Some(desde) => {
+                // Mayús + clic: recta desde el último punto.
+                let mut p0 = self.punto(s, desde);
+                p0.time = 0.0;
+                if !self.lienzo.empezar_trazo(p0, pincel, &curva, color) {
+                    return;
+                }
+                let d = ((doc.0 - desde.0).powi(2) + (doc.1 - desde.1).powi(2)).sqrt();
+                let n = (d / 2.0).ceil().max(1.0) as usize;
+                for k in 1..=n {
+                    let f = k as f64 / n as f64;
+                    let q = (
+                        desde.0 + (doc.0 - desde.0) * f,
+                        desde.1 + (doc.1 - desde.1) * f,
+                    );
+                    let mut ip = self.punto(s, q);
+                    ip.time = f * 0.2;
+                    self.lienzo.seguir_trazo(ip);
+                }
+            }
+            None => {
+                let p = self.punto(s, doc);
+                self.lienzo.empezar_trazo(p, pincel, &curva, color);
+            }
+        }
+        self.ultimo_punto = Some(doc);
+    }
+
+    fn clic_poligono(&mut self, doc: (f64, f64)) {
+        let p = (doc.0 as f32, doc.1 as f32);
+        // Cerrar al pulsar cerca del primer punto.
+        if let Some(&p0) = self.poligono.first() {
+            let zoom = self.lienzo.vista.zoom as f32;
+            let d = ((p.0 - p0.0).powi(2) + (p.1 - p0.1).powi(2)).sqrt() * zoom;
+            if self.poligono.len() >= 3 && d < 10.0 {
+                self.cerrar_poligono();
+                return;
+            }
+        }
+        self.poligono.push(p);
+    }
+
+    pub(crate) fn cerrar_poligono(&mut self) {
+        let puntos = std::mem::take(&mut self.poligono);
+        if puntos.len() >= 3 {
+            let m = Mask::polygon(&puntos, self.lienzo.bounds());
+            let op = self.op_seleccion();
+            self.lienzo.seleccionar(m, op);
+        }
+    }
+
+    /// Si hay una transformación libre en curso, qué asa hay bajo el puntero.
+    fn gesto_transformacion(&mut self, v: (f64, f64), doc: (f64, f64)) -> Option<Gesto> {
+        let tr = self.lienzo.transformacion.as_ref()?;
+        let m0 = tr.m;
+        if tr.solo_mover {
+            return Some(Gesto::Transformar {
+                asa: Asa::Mover,
+                inicio: doc,
+                m0,
+            });
+        }
+        let o = tr.origen;
+        let (x0, y0, x1, y1) = (o.x0 as f64, o.y0 as f64, o.x1 as f64, o.y1 as f64);
+        let pantalla = |p: (f64, f64)| self.lienzo.vista.doc_a_pantalla(m0.aplicar(p));
+        let ppp = self.ctx.pixels_per_point() as f64;
+        let radio = 9.0 * ppp;
+        let mut mejor: Option<(f64, Asa)> = None;
+        for (sx, sy) in [
+            (-1i8, -1i8),
+            (0, -1),
+            (1, -1),
+            (1, 0),
+            (1, 1),
+            (0, 1),
+            (-1, 1),
+            (-1, 0),
+        ] {
+            let px = x0 + (x1 - x0) * (sx as f64 + 1.0) / 2.0;
+            let py = y0 + (y1 - y0) * (sy as f64 + 1.0) / 2.0;
+            let q = pantalla((px, py));
+            let d = ((q.0 - v.0).powi(2) + (q.1 - v.1).powi(2)).sqrt();
+            if d < radio && mejor.is_none_or(|(m, _)| d < m) {
+                mejor = Some((d, Asa::Escalar(sx, sy)));
+            }
+        }
+        let asa = match mejor {
+            Some((_, a)) => a,
+            None => {
+                let inv = m0.inversa()?;
+                let l = inv.aplicar(doc);
+                if l.0 >= x0 && l.0 <= x1 && l.1 >= y0 && l.1 <= y1 {
+                    Asa::Mover
+                } else {
+                    Asa::Rotar
+                }
+            }
+        };
+        Some(Gesto::Transformar {
+            asa,
+            inicio: doc,
+            m0,
+        })
+    }
+
     fn mover_gesto(&mut self, s: &PenSample) {
         let v = self.a_visor(s.x, s.y);
+        let doc = self.lienzo.vista.pantalla_a_doc(v);
         let Some(g) = self.gesto.as_mut() else {
             return;
         };
         match g {
             Gesto::Pintar { .. } => {
-                let doc = self.lienzo.vista.pantalla_a_doc(v);
-                self.lienzo.seguir_trazo(doc, s.pressure);
+                let p = InputPoint {
+                    x: doc.0 as f32,
+                    y: doc.1 as f32,
+                    pressure: s.pressure.clamp(0.0, 1.0),
+                    tilt_x: s.tilt_x,
+                    tilt_y: s.tilt_y,
+                    rotation: s.rotation,
+                    time: s.time_us as f64 / 1e6,
+                };
+                self.lienzo.seguir_trazo(p);
+                self.ultimo_punto = Some(doc);
             }
             Gesto::Desplazar(ultimo) => {
                 let d = (v.0 - ultimo.0, v.1 - ultimo.1);
@@ -529,6 +846,149 @@ impl Activa {
                 self.lienzo.vista.rotar_en(a - previo, c);
             }
             Gesto::Cuentagotas => self.cuentagotas(v),
+            Gesto::Marco { inicio, fin, .. } => {
+                let mut f = doc;
+                if self.mods.shift_key() && !matches!(self.herramientas.sel_op, MaskOp::Add) {
+                    // Mayús: cuadrado / círculo.
+                    let (dx, dy) = (f.0 - inicio.0, f.1 - inicio.1);
+                    let l = dx.abs().max(dy.abs());
+                    f = (inicio.0 + l * dx.signum(), inicio.1 + l * dy.signum());
+                }
+                *fin = f;
+            }
+            Gesto::Lazo { puntos, .. } => {
+                let p = (doc.0 as f32, doc.1 as f32);
+                if puntos
+                    .last()
+                    .is_none_or(|q| (q.0 - p.0).abs() + (q.1 - p.1).abs() >= 1.0)
+                {
+                    puntos.push(p);
+                }
+            }
+            Gesto::Degradado { inicio, fin } => {
+                let mut f = doc;
+                if self.mods.shift_key() {
+                    // Mayús: ángulos de 45°.
+                    let (dx, dy) = (f.0 - inicio.0, f.1 - inicio.1);
+                    let a = (dy.atan2(dx) / std::f64::consts::FRAC_PI_4).round()
+                        * std::f64::consts::FRAC_PI_4;
+                    let l = (dx * dx + dy * dy).sqrt();
+                    f = (inicio.0 + l * a.cos(), inicio.1 + l * a.sin());
+                }
+                *fin = f;
+                let (i, f) = (*inicio, *fin);
+                let (c0, c1) = self.colores_degradado();
+                let tipo = self.herramientas.degradado;
+                self.lienzo.previa_degradado(tipo, i, f, c0, c1);
+            }
+            Gesto::Transformar { asa, inicio, m0 } => {
+                let (asa, inicio, m0) = (*asa, *inicio, *m0);
+                let m = self.calcular_transformacion(asa, inicio, m0, doc);
+                if let Some(tr) = self.lienzo.transformacion.as_mut() {
+                    tr.m = m;
+                }
+                self.lienzo.actualizar_transformacion(true);
+            }
+        }
+    }
+
+    pub(crate) fn colores_degradado(&self) -> (Color, Color) {
+        let h = &self.herramientas;
+        match h.colores_degradado {
+            crate::herramientas::ColoresDegradado::PrincipalSecundario => {
+                (h.color, h.color_secundario)
+            }
+            crate::herramientas::ColoresDegradado::PrincipalTransparente => {
+                (h.color, Color { a: 0.0, ..h.color })
+            }
+        }
+    }
+
+    fn calcular_transformacion(
+        &self,
+        asa: Asa,
+        inicio: (f64, f64),
+        m0: Afin,
+        doc: (f64, f64),
+    ) -> Afin {
+        let Some(tr) = self.lienzo.transformacion.as_ref() else {
+            return m0;
+        };
+        let o = tr.origen;
+        match asa {
+            Asa::Mover => {
+                let (mut dx, mut dy) = (doc.0 - inicio.0, doc.1 - inicio.1);
+                if self.mods.shift_key() {
+                    if dx.abs() > dy.abs() {
+                        dy = 0.0;
+                    } else {
+                        dx = 0.0;
+                    }
+                }
+                Afin::traslacion(dx.round(), dy.round()).tras(&m0)
+            }
+            Asa::Rotar => {
+                let c = m0.aplicar(((o.x0 + o.x1) as f64 / 2.0, (o.y0 + o.y1) as f64 / 2.0));
+                let a0 = (inicio.1 - c.1).atan2(inicio.0 - c.0);
+                let a1 = (doc.1 - c.1).atan2(doc.0 - c.0);
+                let mut d = a1 - a0;
+                if self.mods.shift_key() {
+                    let paso = 15f64.to_radians();
+                    d = (d / paso).round() * paso;
+                }
+                Afin::traslacion(c.0, c.1)
+                    .tras(&Afin::rotacion(d))
+                    .tras(&Afin::traslacion(-c.0, -c.1))
+                    .tras(&m0)
+            }
+            Asa::Escalar(sx, sy) => {
+                let Some(inv) = m0.inversa() else { return m0 };
+                let l = inv.aplicar(doc);
+                let (x0, y0, x1, y1) = (o.x0 as f64, o.y0 as f64, o.x1 as f64, o.y1 as f64);
+                let centro = self.mods.alt_key();
+                // Punto fijo: la esquina opuesta (o el centro con Alt).
+                let ax = if centro {
+                    (x0 + x1) / 2.0
+                } else if sx > 0 {
+                    x0
+                } else {
+                    x1
+                };
+                let ay = if centro {
+                    (y0 + y1) / 2.0
+                } else if sy > 0 {
+                    y0
+                } else {
+                    y1
+                };
+                let ex = if sx > 0 { x1 } else { x0 };
+                let ey = if sy > 0 { y1 } else { y0 };
+                let mut fx = if sx != 0 && (ex - ax).abs() > 1e-6 {
+                    (l.0 - ax) / (ex - ax)
+                } else {
+                    1.0
+                };
+                let mut fy = if sy != 0 && (ey - ay).abs() > 1e-6 {
+                    (l.1 - ay) / (ey - ay)
+                } else {
+                    1.0
+                };
+                // Proporcional por defecto en las esquinas; Mayús lo libera.
+                if sx != 0 && sy != 0 && !self.mods.shift_key() {
+                    let f = if fx.abs() > fy.abs() { fx } else { fy };
+                    fx = f.abs() * fx.signum();
+                    fy = f.abs() * fy.signum();
+                }
+                if fx.abs() < 1e-3 {
+                    fx = 1e-3_f64.copysign(fx);
+                }
+                if fy.abs() < 1e-3 {
+                    fy = 1e-3_f64.copysign(fy);
+                }
+                m0.tras(&Afin::traslacion(ax, ay))
+                    .tras(&Afin::escala(fx, fy))
+                    .tras(&Afin::traslacion(-ax, -ay))
+            }
         }
     }
 
@@ -536,17 +996,74 @@ impl Activa {
         if matches!(s.phase, PenPhase::Up) {
             self.mover_gesto(s);
         }
-        if let Some(Gesto::Pintar { color, borrar }) = self.gesto.take() {
-            self.lienzo.terminar_trazo();
-            if !borrar {
-                self.herramientas.usar_color(color);
+        match self.gesto.take() {
+            Some(Gesto::Pintar { color }) => {
+                self.lienzo.terminar_trazo();
+                if !self.herramientas.activa.eq(&Herramienta::Borrador) && !s.eraser {
+                    self.herramientas.usar_color(color);
+                }
             }
+            Some(Gesto::Marco { inicio, fin, op }) => {
+                let (x0, x1) = (inicio.0.min(fin.0), inicio.0.max(fin.0));
+                let (y0, y1) = (inicio.1.min(fin.1), inicio.1.max(fin.1));
+                if (x1 - x0) < 1.0 || (y1 - y0) < 1.0 {
+                    // Un clic sin arrastrar deselecciona (como en Photoshop).
+                    if op == MaskOp::Replace {
+                        self.lienzo.deseleccionar();
+                    }
+                    return;
+                }
+                let b = self.lienzo.bounds();
+                let m = match self.herramientas.marco {
+                    FormaMarco::Rectangulo => Mask::rect(
+                        inkora_core::IRect::new(
+                            x0.round() as i32,
+                            y0.round() as i32,
+                            x1.round() as i32,
+                            y1.round() as i32,
+                        )
+                        .intersect(&b),
+                    ),
+                    FormaMarco::Elipse => {
+                        Mask::ellipse(x0 as f32, y0 as f32, x1 as f32, y1 as f32, b)
+                    }
+                };
+                self.lienzo.seleccionar(m, op);
+            }
+            Some(Gesto::Lazo { puntos, op }) => {
+                if puntos.len() >= 3 {
+                    let m = Mask::polygon(&puntos, self.lienzo.bounds());
+                    self.lienzo.seleccionar(m, op);
+                } else if op == MaskOp::Replace {
+                    self.lienzo.deseleccionar();
+                }
+            }
+            Some(Gesto::Degradado { inicio, fin }) => {
+                if (fin.0 - inicio.0).abs() + (fin.1 - inicio.1).abs() < 1.0 {
+                    self.lienzo.cancelar_previa();
+                } else {
+                    self.lienzo.confirmar_previa(t::HIS_DEGRADADO);
+                }
+            }
+            Some(Gesto::Transformar { .. }) => {
+                let solo = self
+                    .lienzo
+                    .transformacion
+                    .as_ref()
+                    .is_some_and(|t| t.solo_mover);
+                if solo {
+                    self.lienzo.aplicar_transformacion();
+                } else {
+                    self.lienzo.actualizar_transformacion(false);
+                }
+            }
+            _ => {}
         }
     }
 
     fn cuentagotas(&mut self, v: (f64, f64)) {
         let doc = self.lienzo.vista.pantalla_a_doc(v);
-        if let Some(c) = self.lienzo.muestrear(doc) {
+        if let Some(c) = self.lienzo.muestrear(doc, false) {
             self.herramientas.color = c;
         }
     }
@@ -559,18 +1076,21 @@ impl Activa {
         if !self.en_lienzo(egui::pos2((c.0 / ppp) as f32, (c.1 / ppp) as f32)) {
             return;
         }
-        let y = match delta {
-            MouseScrollDelta::LineDelta(_, y) => y as f64,
-            MouseScrollDelta::PixelDelta(p) => p.y / 40.0,
+        let (dx, y) = match delta {
+            MouseScrollDelta::LineDelta(x, y) => (x as f64, y as f64),
+            MouseScrollDelta::PixelDelta(p) => (p.x / 40.0, p.y / 40.0),
         };
-        if y == 0.0 {
+        if y == 0.0 && dx == 0.0 {
             return;
         }
-        if self.mods.shift_key() {
+        if self.mods.shift_key() && !self.mods.control_key() {
             let centro = self.centro_visor();
             self.lienzo
                 .vista
                 .rotar_en((15.0f64 * y.signum()).to_radians(), centro);
+        } else if self.mods.alt_key() && self.herramientas.activa.pinta() {
+            // Alt + rueda: tamaño del pincel.
+            self.cambiar_tamano(if y > 0.0 { 1.1 } else { 1.0 / 1.1 });
         } else {
             let v = self.a_visor(c.0, c.1);
             self.lienzo.vista.zoom_en(1.2f64.powf(y), v);
@@ -580,104 +1100,154 @@ impl Activa {
 
     // ----- Teclado ----------------------------------------------------------------
 
-    fn tecla(&mut self, k: &winit::event::KeyEvent) {
-        let pulsada = k.state == ElementState::Pressed;
-        if k.logical_key == Key::Named(NamedKey::Space) {
-            self.espacio = pulsada && !self.ctx.egui_wants_keyboard_input();
-            self.window.request_redraw();
+    /// Busca y ejecuta los atajos de las teclas pulsadas en este fotograma.
+    fn teclado(&mut self, ctx: &egui::Context) {
+        if ctx.egui_wants_keyboard_input()
+            || self.dialogo.as_ref().is_some_and(|d| d.captura_teclado())
+        {
             return;
         }
-        if !pulsada || self.ctx.egui_wants_keyboard_input() {
-            return;
-        }
-        let ctrl = self.mods.control_key();
-        let mayus = self.mods.shift_key();
-        let codigo = match k.physical_key {
-            PhysicalKey::Code(c) => Some(c),
-            PhysicalKey::Unidentified(_) => None,
-        };
-
-        // Atajos que se repiten si se mantiene la tecla.
-        match (codigo, ctrl, mayus) {
-            (Some(KeyCode::KeyZ), true, false) => return self.hecho(|a| a.lienzo.deshacer()),
-            (Some(KeyCode::KeyZ), true, true) | (Some(KeyCode::KeyY), true, _) => {
-                return self.hecho(|a| a.lienzo.rehacer());
+        let eventos: Vec<egui::Event> = ctx.input(|i| i.events.clone());
+        for e in eventos {
+            let egui::Event::Key {
+                key,
+                physical_key,
+                pressed: true,
+                repeat,
+                modifiers,
+            } = e
+            else {
+                continue;
+            };
+            // Teclas con significado fijo según el contexto.
+            if !repeat && self.tecla_contexto(key, modifiers) {
+                continue;
             }
-            _ => {}
-        }
-        if let Key::Character(c) = &k.logical_key {
-            match c.as_str() {
-                "[" => return self.hecho(|a| a.cambiar_tamano(1.0 / 1.15)),
-                "]" => return self.hecho(|a| a.cambiar_tamano(1.15)),
-                "+" if !ctrl => return self.hecho(|a| a.zoom_centro(Some(1.25))),
-                "-" if !ctrl => return self.hecho(|a| a.zoom_centro(Some(0.8))),
-                _ => {}
+            let logico = Atajo::de_evento(key, modifiers);
+            let c = self.atajos.buscar(&logico).or_else(|| {
+                physical_key
+                    .filter(|p| *p != key)
+                    .and_then(|p| self.atajos.buscar(&Atajo::de_evento(p, modifiers)))
+            });
+            match c {
+                Some(c) if !repeat || c.repite() => self.ejecutar(c),
+                Some(_) => {}
+                None if !repeat => self.tecla_numero(key, modifiers),
+                None => {}
             }
-        }
-        if k.repeat {
-            return;
-        }
-
-        match k.logical_key {
-            Key::Named(NamedKey::F12) => {
-                return self.hecho(|a| a.ver_depuracion = !a.ver_depuracion);
-            }
-            Key::Named(NamedKey::F11) => return self.hecho(|a| a.alternar_pantalla_completa()),
-            Key::Named(NamedKey::Tab) if !ctrl => return self.hecho(|a| a.paneles = !a.paneles),
-            _ => {}
-        }
-        let Some(codigo) = codigo else {
-            return;
-        };
-        if ctrl {
-            match codigo {
-                KeyCode::KeyN => self.pedir(Accion::Nuevo),
-                KeyCode::KeyO => self.pedir(Accion::Abrir),
-                KeyCode::KeyS if mayus => self.pedir(Accion::GuardarComo),
-                KeyCode::KeyS => self.pedir(Accion::Guardar),
-                KeyCode::KeyE => self.pedir(Accion::ExportarPng),
-                KeyCode::Digit1 | KeyCode::Numpad1 => self.hecho(|a| a.zoom_centro(None)),
-                KeyCode::Digit0 | KeyCode::Numpad0 => self.hecho(|a| a.lienzo.ajustar_vista()),
-                _ => {}
-            }
-            return;
-        }
-        let herramienta = match codigo {
-            KeyCode::KeyB => Some(Herramienta::Pincel),
-            KeyCode::KeyP => Some(Herramienta::Lapiz),
-            KeyCode::KeyE => Some(Herramienta::Borrador),
-            KeyCode::KeyI => Some(Herramienta::Cuentagotas),
-            KeyCode::KeyH => Some(Herramienta::Mano),
-            KeyCode::KeyZ => Some(Herramienta::Lupa),
-            KeyCode::KeyR => Some(Herramienta::GirarVista),
-            _ => None,
-        };
-        if let Some(h) = herramienta {
-            return self.hecho(|a| a.herramientas.activa = h);
-        }
-        match codigo {
-            KeyCode::KeyX => self.hecho(|a| a.herramientas.intercambiar_colores()),
-            KeyCode::KeyM => self.hecho(|a| a.alternar_espejo()),
-            KeyCode::Digit0 | KeyCode::Numpad0 => self.hecho(|a| a.lienzo.ajustar_vista()),
-            KeyCode::NumpadAdd => self.hecho(|a| a.zoom_centro(Some(1.25))),
-            KeyCode::NumpadSubtract => self.hecho(|a| a.zoom_centro(Some(0.8))),
-            _ => {}
         }
     }
 
-    /// Ejecuta una acción y pide un fotograma nuevo.
-    fn hecho(&mut self, f: impl FnOnce(&mut Self)) {
-        f(self);
-        self.window.request_redraw();
+    /// Intro, Esc y flechas mientras se transforma o se hace un lazo poligonal.
+    fn tecla_contexto(&mut self, key: egui::Key, m: egui::Modifiers) -> bool {
+        use egui::Key as K;
+        if self.lienzo.transformacion.is_some() {
+            match key {
+                K::Enter => {
+                    self.lienzo.aplicar_transformacion();
+                    return true;
+                }
+                K::Escape => {
+                    self.lienzo.cancelar_transformacion();
+                    return true;
+                }
+                _ => {}
+            }
+        }
+        if !self.poligono.is_empty() {
+            match key {
+                K::Enter => {
+                    self.cerrar_poligono();
+                    return true;
+                }
+                K::Escape => {
+                    self.poligono.clear();
+                    return true;
+                }
+                K::Backspace => {
+                    self.poligono.pop();
+                    return true;
+                }
+                _ => {}
+            }
+        }
+        if key == K::Escape && self.gesto.is_some() {
+            self.lienzo.cancelar_previa();
+            self.gesto = None;
+            return true;
+        }
+        // Flechas con la herramienta Mover: empujar 1 px (10 con Mayús).
+        if self.herramientas.activa == Herramienta::Mover && !m.command && !m.ctrl {
+            let paso = if m.shift { 10.0 } else { 1.0 };
+            let d = match key {
+                K::ArrowLeft => Some((-paso, 0.0)),
+                K::ArrowRight => Some((paso, 0.0)),
+                K::ArrowUp => Some((0.0, -paso)),
+                K::ArrowDown => Some((0.0, paso)),
+                _ => None,
+            };
+            if let Some((dx, dy)) = d {
+                if self.lienzo.empezar_transformacion(true)
+                    && let Some(tr) = self.lienzo.transformacion.as_mut()
+                {
+                    tr.m = Afin::traslacion(dx, dy).tras(&tr.m);
+                    self.lienzo.aplicar_transformacion();
+                }
+                return true;
+            }
+        }
+        false
     }
 
-    fn cambiar_tamano(&mut self, factor: f32) {
+    /// 1…9 y 0: opacidad del pincel del 10 al 100 % (como en Photoshop).
+    fn tecla_numero(&mut self, key: egui::Key, m: egui::Modifiers) {
+        use egui::Key as K;
+        if m.any() {
+            return;
+        }
+        let n = match key {
+            K::Num1 => 1,
+            K::Num2 => 2,
+            K::Num3 => 3,
+            K::Num4 => 4,
+            K::Num5 => 5,
+            K::Num6 => 6,
+            K::Num7 => 7,
+            K::Num8 => 8,
+            K::Num9 => 9,
+            K::Num0 => 10,
+            _ => return,
+        };
         let h = self.herramientas.activa;
         if let Some(a) = self.herramientas.ajustes_mut(h) {
-            a.size = (a.size * factor).clamp(
+            a.opacity = n as f32 / 10.0;
+        }
+    }
+
+    pub(crate) fn cambiar_tamano(&mut self, factor: f32) {
+        let h = if self.herramientas.activa.pinta() {
+            self.herramientas.activa
+        } else {
+            Herramienta::Pincel
+        };
+        if let Some(a) = self.herramientas.ajustes_mut(h) {
+            let n = (a.size * factor).clamp(
                 inkora_brush::BrushSettings::SIZE_MIN,
                 inkora_brush::BrushSettings::SIZE_MAX,
             );
+            // Siempre al menos un píxel de cambio.
+            a.size = if (n - a.size).abs() < 1.0 && a.size >= 2.0 {
+                (a.size + factor.signum() * if factor > 1.0 { 1.0 } else { -1.0 }).max(1.0)
+            } else {
+                n
+            };
+        }
+    }
+
+    pub(crate) fn cambiar_dureza(&mut self, d: f32) {
+        let h = self.herramientas.activa;
+        if let Some(a) = self.herramientas.ajustes_mut(h) {
+            a.hardness = (a.hardness + d).clamp(0.0, 1.0);
         }
     }
 
@@ -686,6 +1256,11 @@ impl Activa {
         let f = factor.unwrap_or(1.0 / self.lienzo.vista.zoom);
         let c = self.centro_visor();
         self.lienzo.vista.zoom_en(f, c);
+    }
+
+    pub(crate) fn girar_vista(&mut self, grados: f64) {
+        let c = self.centro_visor();
+        self.lienzo.vista.rotar_en(grados.to_radians(), c);
     }
 
     pub(crate) fn alternar_espejo(&mut self) {
@@ -725,7 +1300,10 @@ impl Activa {
 
         let entrada = self.egui.take_egui_input(&self.window);
         let ctx = self.ctx.clone();
-        let mut salida = ctx.run_ui(entrada, |ui| self.interfaz(ui));
+        let mut salida = ctx.run_ui(entrada, |ui| {
+            self.teclado(ui.ctx());
+            self.interfaz(ui);
+        });
         self.egui
             .handle_platform_output(&self.window, std::mem::take(&mut salida.platform_output));
 
@@ -766,13 +1344,24 @@ impl Activa {
         // Las acciones con diálogos nativos van después de presentar el
         // fotograma, para que el menú ya se vea cerrado.
         if self.accion.is_some() {
-            self.ejecutar_accion();
+            self.ejecutar_pendiente();
+            self.window.request_redraw();
+        }
+        if let Some(r) = self.abrir_reciente.take() {
+            self.abrir_ruta(&r);
+            self.window.request_redraw();
+        }
+        if !self.archivos_soltados.is_empty() {
+            for r in std::mem::take(&mut self.archivos_soltados) {
+                self.soltar_archivo(&r);
+            }
             self.window.request_redraw();
         }
         if self.salir {
             self.lienzo.terminar_trazo();
             // Cierre limpio: la copia de seguridad ya no hace falta.
             self.auto.descartar();
+            self.guardar_prefs();
             event_loop.exit();
             return;
         }

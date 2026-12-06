@@ -2,13 +2,19 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod acciones;
 mod app;
 mod archivo;
+mod comandos;
 mod depuracion;
+mod dialogos;
 mod gfx;
 mod herramientas;
+mod iconos;
 mod interfaz;
 mod lienzo;
+mod paneles;
+mod preferencias;
 mod registro;
 mod sistema;
 mod tema;
@@ -26,7 +32,12 @@ fn main() -> anyhow::Result<()> {
     let event_loop = EventLoop::new()?;
     // Sin eventos no hay trabajo: 0 % de CPU en reposo.
     event_loop.set_control_flow(ControlFlow::Wait);
-    let mut app = app::App::new(inicio);
+    // Un documento pasado como argumento (doble clic en un .ink o «Abrir con»).
+    let abrir = std::env::args_os()
+        .skip(1)
+        .map(std::path::PathBuf::from)
+        .find(|r| r.is_file());
+    let mut app = app::App::new(inicio, abrir);
     event_loop.run_app(&mut app)?;
     Ok(())
 }

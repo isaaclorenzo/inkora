@@ -108,7 +108,9 @@ impl Ctx<'_> {
                 {
                     None => base.map(|t| Cow::Borrowed(&**t)),
                     Some(o) => {
-                        let mut t = base.map(|t| (**t).clone()).unwrap_or_else(Tile::transparent);
+                        let mut t = base
+                            .map(|t| (**t).clone())
+                            .unwrap_or_else(Tile::transparent);
                         o.apply(self.c, &mut t);
                         Some(Cow::Owned(t))
                     }
@@ -204,7 +206,11 @@ fn hay_contenido(doc: &Document, c: TileCoord, overlay: Option<&dyn TileOverlay>
 
 /// Composición de todas las capas visibles en un tile, sobre el papel si es
 /// opaco. `None` si no hay nada (el tile es solo papel).
-pub fn compose_tile(doc: &Document, c: TileCoord, overlay: Option<&dyn TileOverlay>) -> Option<Tile> {
+pub fn compose_tile(
+    doc: &Document,
+    c: TileCoord,
+    overlay: Option<&dyn TileOverlay>,
+) -> Option<Tile> {
     compose_con(doc, &Arbol::de(doc), c, overlay)
 }
 

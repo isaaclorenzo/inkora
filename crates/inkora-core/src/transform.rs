@@ -218,7 +218,10 @@ pub fn transformar(
         .into_par_iter()
         .map(|c| {
             // Lo que queda de la capa (sin lo que se mueve).
-            let mut t = grid.get(c).map(|t| (**t).clone()).unwrap_or_else(Tile::transparent);
+            let mut t = grid
+                .get(c)
+                .map(|t| (**t).clone())
+                .unwrap_or_else(Tile::transparent);
             let (ox, oy) = c.origin();
             if let Some(s) = sel {
                 if let Some(mt) = s.tile(c) {
@@ -270,7 +273,12 @@ pub fn transformar_capa(grid: &TileGrid, m: &Afin, interp: Interpolacion, clip: 
 /// bilineal para encoger mucho). `factor` < 1.
 pub fn reducir(grid: &TileGrid, factor: f64, clip: IRect) -> TileGrid {
     if factor >= 0.5 {
-        return transformar_capa(grid, &Afin::escala(factor, factor), Interpolacion::Bilineal, clip);
+        return transformar_capa(
+            grid,
+            &Afin::escala(factor, factor),
+            Interpolacion::Bilineal,
+            clip,
+        );
     }
     // Primero promedio 2×2 tantas veces como haga falta, luego el resto bilineal.
     let mut g = grid.clone();
@@ -284,7 +292,12 @@ pub fn reducir(grid: &TileGrid, factor: f64, clip: IRect) -> TileGrid {
 
 fn mitad(grid: &TileGrid) -> TileGrid {
     let b = grid.bounds();
-    let destino = IRect::new(b.x0.div_euclid(2), b.y0.div_euclid(2), (b.x1 + 1) / 2, (b.y1 + 1) / 2);
+    let destino = IRect::new(
+        b.x0.div_euclid(2),
+        b.y0.div_euclid(2),
+        (b.x1 + 1) / 2,
+        (b.y1 + 1) / 2,
+    );
     let tiles: Vec<(TileCoord, Tile)> = destino
         .tiles()
         .collect::<Vec<_>>()
@@ -338,7 +351,8 @@ mod tests {
     #[test]
     fn mover_un_pixel_entero_es_exacto() {
         let mut g = TileGrid::new();
-        g.tile_mut(TileCoord::new(0, 0)).set(5, 5, [10, 20, 30, 255]);
+        g.tile_mut(TileCoord::new(0, 0))
+            .set(5, 5, [10, 20, 30, 255]);
         let r = transformar(
             &g,
             None,
@@ -355,11 +369,18 @@ mod tests {
     fn voltear_con_seleccion_deja_el_resto() {
         let mut g = TileGrid::new();
         g.tile_mut(TileCoord::new(0, 0)).set(1, 1, [255, 0, 0, 255]);
-        g.tile_mut(TileCoord::new(0, 0)).set(40, 1, [0, 255, 0, 255]);
+        g.tile_mut(TileCoord::new(0, 0))
+            .set(40, 1, [0, 255, 0, 255]);
         let sel = Mask::rect(IRect::new(0, 0, 32, 64));
         // Volteo horizontal alrededor de x = 16.
         let m = Afin::traslacion(32.0, 0.0).tras(&Afin::escala(-1.0, 1.0));
-        let r = transformar(&g, Some(&sel), &m, Interpolacion::Cercano, IRect::new(0, 0, 64, 64));
+        let r = transformar(
+            &g,
+            Some(&sel),
+            &m,
+            Interpolacion::Cercano,
+            IRect::new(0, 0, 64, 64),
+        );
         let t = r[&TileCoord::new(0, 0)].as_ref().unwrap();
         assert_eq!(t.get(30, 1), [255, 0, 0, 255]);
         assert_eq!(t.get(1, 1), [0, 0, 0, 0]);

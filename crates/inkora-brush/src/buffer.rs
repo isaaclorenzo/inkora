@@ -13,7 +13,9 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use inkora_core::blend::fundir_px;
 use inkora_core::compose::TileOverlay;
 use inkora_core::fill::escalar_a_alfa;
-use inkora_core::{BlendMode, IRect, Mask, TILE, TILE_PIXELS, Tile, TileChange, TileCoord, TileGrid};
+use inkora_core::{
+    BlendMode, IRect, Mask, TILE, TILE_PIXELS, Tile, TileChange, TileCoord, TileGrid,
+};
 
 use crate::engine::Dab;
 use crate::stamp::Forma;
@@ -330,7 +332,8 @@ mod tests {
         let s = BrushSettings::pincel();
         let clip = IRect::new(0, 0, 256, 256);
         let mut g = TileGrid::new();
-        g.tile_mut(TileCoord::new(0, 0)).set(10, 10, [0, 0, 255, 255]);
+        g.tile_mut(TileCoord::new(0, 0))
+            .set(10, 10, [0, 0, 255, 255]);
         let mut b = StrokeBuffer::new();
         b.apply_dabs(&[dab(10.0, 10.0, 8.0, 1.0, 1.0)], &forma(&s), clip);
         let ap = Aplicacion {
@@ -352,7 +355,11 @@ mod tests {
     fn recorte_al_documento() {
         let s = BrushSettings::pincel();
         let mut b = StrokeBuffer::new();
-        b.apply_dabs(&[dab(0.0, 0.0, 30.0, 1.0, 1.0)], &forma(&s), IRect::new(0, 0, 100, 100));
+        b.apply_dabs(
+            &[dab(0.0, 0.0, 30.0, 1.0, 1.0)],
+            &forma(&s),
+            IRect::new(0, 0, 100, 100),
+        );
         assert!(b.coords().all(|c| c.x >= 0 && c.y >= 0));
     }
 }

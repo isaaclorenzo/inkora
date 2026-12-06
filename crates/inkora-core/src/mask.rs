@@ -361,8 +361,7 @@ impl Mask {
                 }
             }
         }
-        Self::from_dense(&v, caja.intersect(&clip))
-            .tap_prune()
+        Self::from_dense(&v, caja.intersect(&clip)).tap_prune()
     }
 
     /// Suaviza el borde (desenfoque de caja en tres pasadas ≈ gaussiano).
@@ -372,15 +371,108 @@ impl Mask {
         }
         let r = radio.ceil() as i32;
         let b = self.bounds();
-        let caja = IRect::new(b.x0 - r * 3, b.y0 - r * 3, b.x1 + r * 3, b.y1 + r * 3).intersect(&clip);
+        let caja =
+            IRect::new(b.x0 - r * 3, b.y0 - r * 3, b.x1 + r * 3, b.y1 + r * 3).intersect(&clip);
         let (w, h) = (caja.width() as usize, caja.height() as usize);
         let mut v: Vec<f32> = self.dense(caja).iter().map(|&a| a as f32).collect();
         let rad = (radio / 1.7).max(1.0) as usize;
         for _ in 0..3 {
             crate::filters::box_blur_f32(&mut v, w, h, rad);
         }
-        let d: Vec<u8> = v.iter().map(|a| (a + 0.5).clamp(0.0, 255.0) as u8).collect();
+        let d: Vec<u8> = v
+            .iter()
+            .map(|a| (a + 0.5).clamp(0.0, 255.0) as u8)
+            .collect();
         Self::from_dense(&d, caja).tap_prune()
+    }
+
+    /// La máscara transformada con `m` (muestreo bilineal), recortada a `clip`.
+    pub fn transformada(&self, m: &crate::transform::Afin, clip: IRect) -> Mask {
+        let Some(inv) = m.inversa() else {
+            return Mask::new();
+        };
+        let origen = self.bounds();
+        if origen.is_empty() {
+            return Mask::new();
+        }
+        let destino = m.caja(origen).intersect(&clip);
+        let muestra = |x: f64, y: f64| -> f32 {
+            let (fx, fy) = (x - 0.5, y - 0.5);
+            let (x0, y0) = (fx.floor(), fy.floor());
+            let (tx, ty) = ((fx - x0) as f32, (fy - y0) as f32);
+            let (x0, y0) = (x0 as i32, y0 as i32);
+            let g = |x: i32, y: i32| self.get(x, y) as f32;
+            let a = g(x0, y0) + (g(x0 + 1, y0) - g(x0, y0)) * tx;
+            let b = g(x0, y0 + 1) + (g(x0 + 1, y0 + 1) - g(x0, y0 + 1)) * tx;
+            a + (b - a) * ty
+        };
+        use rayon::prelude::*;
+        let tiles: Vec<(TileCoord, MaskTile)> = destino
+            .tiles()
+            .collect::<Vec<_>>()
+            .into_par_iter()
+            .filter_map(|c| {
+                let area = IRect::of_tile(c).intersect(&destino);
+                let (ox, oy) = c.origin();
+                let mut t = [0u8; TILE_PIXELS];
+                let mut algo = false;
+                for y in area.y0..area.y1 {
+                    for x in area.x0..area.x1 {
+                        let (sx, sy) = inv.aplicar((x as f64 + 0.5, y as f64 + 0.5));
+                        let v = muestra(sx, sy);
+                        if v >= 0.5 {
+                            t[((y - oy) * TILE + (x - ox)) as usize] = (v + 0.5).min(255.0) as u8;
+                            algo = true;
+                        }
+                    }
+                }
+                algo.then_some((c, t))
+            })
+            .collect();
+        Mask {
+            tiles: tiles.into_iter().map(|(c, t)| (c, Arc::new(t))).collect(),
+        }
+    }
+
+    /// Segmentos del borde de la selección (umbral 50 %), en píxeles del
+    /// documento. Los tramos rectos seguidos se unen en uno.
+    pub fn contorno(&self) -> Vec<[(i32, i32); 2]> {
+        let mut v = Vec::new();
+        let dentro = |x: i32, y: i32| self.get(x, y) >= 128;
+        let b = self.bounds();
+        if b.is_empty() {
+            return v;
+        }
+        // Bordes horizontales: entre la fila y-1 y la fila y.
+        for y in b.y0..=b.y1 {
+            let mut inicio: Option<i32> = None;
+            for x in b.x0..=b.x1 {
+                let borde = x < b.x1 && dentro(x, y) != dentro(x, y - 1);
+                match (borde, inicio) {
+                    (true, None) => inicio = Some(x),
+                    (false, Some(x0)) => {
+                        v.push([(x0, y), (x, y)]);
+                        inicio = None;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        for x in b.x0..=b.x1 {
+            let mut inicio: Option<i32> = None;
+            for y in b.y0..=b.y1 {
+                let borde = y < b.y1 && dentro(x, y) != dentro(x - 1, y);
+                match (borde, inicio) {
+                    (true, None) => inicio = Some(y),
+                    (false, Some(y0)) => {
+                        v.push([(x, y0), (x, y)]);
+                        inicio = None;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        v
     }
 
     fn tap_prune(mut self) -> Self {
@@ -392,6 +484,21 @@ impl Mask {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn contorno_de_un_rectangulo() {
+        let m = Mask::rect(IRect::new(2, 3, 10, 8));
+        let mut c = m.contorno();
+        c.sort();
+        assert_eq!(c.len(), 4, "{c:?}");
+        assert!(c.contains(&[(2, 3), (10, 3)]));
+        assert!(c.contains(&[(10, 3), (10, 8)]));
+        let t = m.transformada(
+            &crate::transform::Afin::traslacion(5.0, 0.0),
+            IRect::new(0, 0, 100, 100),
+        );
+        assert_eq!(t.bounds(), IRect::new(7, 3, 15, 8));
+    }
 
     #[test]
     fn rectangulo_y_combinaciones() {

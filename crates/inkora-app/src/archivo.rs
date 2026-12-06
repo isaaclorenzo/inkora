@@ -1,12 +1,15 @@
-//! Abrir, guardar, exportar e importar; autoguardado y recuperación.
+//! Abrir, guardar, exportar e importar; portapapeles; autoguardado y recuperación.
 //!
 //! Las acciones que abren un diálogo nativo se piden desde la interfaz y se
 //! ejecutan al final del fotograma, fuera del código de egui.
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use inkora_core::Reference;
 use inkora_io::{Guardado, Recuperable};
 use rfd::{FileDialog, MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
 
@@ -14,20 +17,11 @@ use crate::app::Activa;
 use crate::lienzo::Lienzo;
 use crate::{registro, textos as t};
 
-/// Cada cuánto se guarda una copia de seguridad si hay cambios.
-const INTERVALO_AUTOGUARDADO: Duration = Duration::from_secs(120);
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Accion {
-    Nuevo,
-    Abrir,
-    Guardar,
-    GuardarComo,
-    ExportarPng,
-    ExportarJpg,
-    Importar,
-    Salir,
-}
+/// Extensión de los documentos de Inkora (y la antigua, que se sigue abriendo).
+pub const EXT: &str = "ink";
+pub const EXT_ANTIGUA: &str = "inkora";
+const IMAGENES: &[&str] = &["png", "jpg", "jpeg", "webp", "bmp", "gif", "tif", "tiff"];
+const PINCELES: &[&str] = &["abr", "gbr", "gih", "pat", "kpp", "bundle", "sut"];
 
 type ResultadoHilo = (Guardado, anyhow::Result<()>, u64);
 
@@ -38,17 +32,25 @@ pub(crate) struct Autoguardado {
     /// Versión del documento que está en la copia de seguridad.
     version: u64,
     ultimo: Instant,
+    pub intervalo: Duration,
+    pub activo: bool,
+}
+
+fn nombre_propio() -> String {
+    format!("autoguardado-{}.{EXT}", std::process::id())
 }
 
 impl Autoguardado {
     pub(crate) fn new() -> Self {
         let carpeta = inkora_io::carpeta_recuperacion(&registro::carpeta_local());
         Self {
-            ruta: carpeta.join(format!("autoguardado-{}.inkora", std::process::id())),
+            ruta: carpeta.join(nombre_propio()),
             guardado: Some(Guardado::new()),
             hilo: None,
             version: 0,
             ultimo: Instant::now(),
+            intervalo: Duration::from_secs(120),
+            activo: true,
         }
     }
 
@@ -82,11 +84,11 @@ impl Autoguardado {
     /// habrá que volver a comprobarlo.
     fn quizas(&mut self, l: &Lienzo) -> Option<Instant> {
         self.recoger();
-        if l.version == self.version || !l.modificado {
+        if !self.activo || l.version == self.version || !l.modificado {
             return None;
         }
-        let toca = self.ultimo + INTERVALO_AUTOGUARDADO;
-        if Instant::now() < toca || l.pintando() || self.hilo.is_some() {
+        let toca = self.ultimo + self.intervalo;
+        if Instant::now() < toca || l.ocupado() || self.hilo.is_some() {
             return Some(toca.max(Instant::now() + Duration::from_secs(1)));
         }
         let Some(mut g) = self.guardado.take() else {
@@ -113,7 +115,7 @@ impl Autoguardado {
                 self.guardado = Some(Guardado::new());
             }
         }
-        Some(self.ultimo + INTERVALO_AUTOGUARDADO)
+        Some(self.ultimo + self.intervalo)
     }
 
     /// Borra la copia de seguridad (cierre limpio o documento guardado).
@@ -133,7 +135,7 @@ impl Autoguardado {
 }
 
 pub(crate) fn recuperables() -> Vec<Recuperable> {
-    let propio = format!("autoguardado-{}.inkora", std::process::id());
+    let propio = nombre_propio();
     inkora_io::listar_recuperables(&registro::carpeta_local())
         .into_iter()
         .filter(|r| {
@@ -144,25 +146,41 @@ pub(crate) fn recuperables() -> Vec<Recuperable> {
         .collect()
 }
 
-fn filtro_inkora(d: FileDialog) -> FileDialog {
-    d.add_filter(t::F_INKORA, &["inkora"])
+fn extension(r: &Path) -> String {
+    r.extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default()
+}
+
+fn nombre_de(r: &Path) -> String {
+    r.file_stem()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| t::CAPA.to_string())
 }
 
 impl Activa {
-    pub(crate) fn pedir(&mut self, a: Accion) {
-        self.accion = Some(a);
-        self.window.request_redraw();
-    }
-
-    fn dialogo(&self) -> FileDialog {
+    fn dialogo_archivo(&self) -> FileDialog {
         let d = FileDialog::new().set_parent(&*self.window);
-        match self.lienzo.ruta.as_deref().and_then(Path::parent) {
+        let dir = self
+            .lienzo
+            .ruta
+            .as_deref()
+            .and_then(Path::parent)
+            .map(Path::to_path_buf)
+            .or_else(|| self.prefs.carpeta.clone());
+        match dir {
             Some(dir) => d.set_directory(dir),
             None => d,
         }
     }
 
-    fn error(&self, titulo: &str, e: &anyhow::Error) {
+    fn recordar_carpeta(&mut self, r: &Path) {
+        if let Some(p) = r.parent() {
+            self.prefs.carpeta = Some(p.to_path_buf());
+        }
+    }
+
+    pub(crate) fn error(&self, titulo: &str, e: &anyhow::Error) {
         log::error!("{titulo}: {e:#}");
         let _ = MessageDialog::new()
             .set_parent(&*self.window)
@@ -174,7 +192,7 @@ impl Activa {
     }
 
     /// Si hay cambios sin guardar, pregunta. Devuelve `true` si se puede seguir.
-    fn confirmar_cambios(&mut self) -> bool {
+    pub(crate) fn confirmar_cambios(&mut self) -> bool {
         if !self.lienzo.modificado {
             return true;
         }
@@ -198,42 +216,54 @@ impl Activa {
         }
     }
 
-    /// Ejecuta la acción pendiente (al final del fotograma).
-    pub(crate) fn ejecutar_accion(&mut self) {
-        let Some(a) = self.accion.take() else {
-            return;
-        };
-        self.lienzo.terminar_trazo();
-        self.gesto = None;
-        self.captura = crate::app::Captura::Ninguna;
-        match a {
-            Accion::Nuevo => self.abrir_nuevo(),
-            Accion::Abrir => {
-                if !self.confirmar_cambios() {
-                    return;
-                }
-                if let Some(ruta) = filtro_inkora(self.dialogo()).pick_file() {
-                    self.abrir(&ruta, false);
-                }
-            }
-            Accion::Guardar => {
-                self.guardar(false);
-            }
-            Accion::GuardarComo => {
-                self.guardar(true);
-            }
-            Accion::ExportarPng | Accion::ExportarJpg => self.exportar(a == Accion::ExportarJpg),
-            Accion::Importar => self.importar(),
-            Accion::Salir => {
-                if self.confirmar_cambios() {
-                    self.salir = true;
-                }
-            }
+    pub(crate) fn accion_abrir(&mut self) {
+        let d = self
+            .dialogo_archivo()
+            .add_filter(t::F_INKORA, &[EXT, EXT_ANTIGUA])
+            .add_filter(t::F_IMAGENES, IMAGENES);
+        if let Some(ruta) = d.pick_file() {
+            self.abrir_ruta(&ruta);
         }
-        self.titulo();
     }
 
-    /// Abre un `.inkora`. Un archivo recuperado se abre como documento sin guardar.
+    /// Abre lo que sea que llegue: un documento, una imagen (como documento
+    /// nuevo) o un archivo de pinceles. Se usa al abrir desde el explorador.
+    pub(crate) fn abrir_ruta(&mut self, ruta: &Path) {
+        let ext = extension(ruta);
+        if ext == EXT || ext == EXT_ANTIGUA {
+            if self.confirmar_cambios() {
+                self.abrir(ruta, false);
+            }
+        } else if PINCELES.contains(&ext.as_str()) {
+            self.instalar_pinceles(&[ruta.to_path_buf()]);
+        } else if IMAGENES.contains(&ext.as_str()) {
+            if self.confirmar_cambios() {
+                self.abrir_imagen(ruta);
+            }
+        } else {
+            self.error(
+                t::E_ABRIR,
+                &anyhow::anyhow!("{}: {}", t::E_FORMATO, ruta.display()),
+            );
+        }
+    }
+
+    /// Un archivo soltado sobre la ventana: los documentos se abren, las
+    /// imágenes se añaden como capa (con Alt, como referencia) y los pinceles se instalan.
+    pub(crate) fn soltar_archivo(&mut self, ruta: &Path) {
+        let ext = extension(ruta);
+        if IMAGENES.contains(&ext.as_str()) {
+            if self.mods.alt_key() {
+                self.referencia_desde(ruta);
+            } else {
+                self.capa_desde(ruta);
+            }
+        } else {
+            self.abrir_ruta(ruta);
+        }
+    }
+
+    /// Abre un `.ink`. Un archivo recuperado se abre como documento sin guardar.
     pub(crate) fn abrir(&mut self, ruta: &Path, recuperado: bool) {
         match inkora_io::abrir(ruta) {
             Ok((doc, guardado)) => {
@@ -247,33 +277,81 @@ impl Activa {
                     l.version = 1;
                     inkora_io::borrar_recuperacion(ruta);
                 }
-                self.lienzo = l;
+                self.poner_lienzo(l);
                 self.auto
                     .reiniciar(if recuperado { 0 } else { self.lienzo.version });
+                if !recuperado {
+                    self.prefs.reciente(ruta);
+                    self.recordar_carpeta(ruta);
+                }
+                if !self.lienzo.doc.references.is_empty() {
+                    self.ver_referencias = true;
+                }
                 log::info!("Abierto {}", ruta.display());
             }
             Err(e) => self.error(t::E_ABRIR, &e),
         }
     }
 
+    /// Una imagen suelta se abre como documento nuevo de su tamaño.
+    fn abrir_imagen(&mut self, ruta: &Path) {
+        match inkora_io::importar_imagen(ruta) {
+            Ok((w, h, grid)) => {
+                let mut l = Lienzo::nuevo(w, h, inkora_core::Color::WHITE, 72.0);
+                if let Some(c) = l.doc.layers.first_mut() {
+                    c.name = nombre_de(ruta);
+                    c.set_grid(grid);
+                }
+                self.poner_lienzo(Lienzo::desde(l.doc, None, Guardado::new()));
+                self.recordar_carpeta(ruta);
+            }
+            Err(e) => self.error(t::E_ABRIR, &e),
+        }
+    }
+
+    /// Sustituye el documento abierto.
+    pub(crate) fn poner_lienzo(&mut self, l: Lienzo) {
+        self.lienzo = l;
+        self.aplicar_historial();
+        self.gesto = None;
+        self.poligono.clear();
+        self.props_pendientes = None;
+        self.renombrando = None;
+        self.cache = Default::default();
+        self.auto.descartar();
+        self.auto.reiniciar(self.lienzo.version);
+    }
+
     /// Guarda el documento. Devuelve `false` si se canceló o falló.
-    fn guardar(&mut self, como: bool) -> bool {
-        let ruta = match (&self.lienzo.ruta, como) {
-            (Some(r), false) => r.clone(),
+    pub(crate) fn guardar(&mut self, como: bool) -> bool {
+        self.lienzo.asentar();
+        let actual = self
+            .lienzo
+            .ruta
+            .clone()
+            .filter(|r| extension(r) == EXT || extension(r) == EXT_ANTIGUA);
+        let ruta = match (actual, como) {
+            (Some(r), false) => r,
             _ => {
-                let d = filtro_inkora(self.dialogo())
-                    .set_file_name(format!("{}.inkora", self.lienzo.nombre()));
+                let d = self
+                    .dialogo_archivo()
+                    .add_filter(t::F_INKORA, &[EXT])
+                    .set_file_name(format!("{}.{EXT}", self.lienzo.nombre()));
                 let Some(mut r) = d.save_file() else {
                     return false;
                 };
-                if r.extension().is_none() {
-                    r.set_extension("inkora");
+                if extension(&r) != EXT {
+                    r.set_extension(EXT);
                 }
                 r
             }
         };
         let inicio = Instant::now();
         let l = &mut self.lienzo;
+        // Al guardar con otro nombre hay que escribir el archivo entero.
+        if l.ruta.as_deref() != Some(ruta.as_path()) {
+            l.guardado.olvidar();
+        }
         match l.guardado.guardar(&l.doc, &ruta) {
             Ok(()) => {
                 log::info!(
@@ -281,11 +359,14 @@ impl Activa {
                     ruta.display(),
                     inicio.elapsed().as_secs_f64() * 1000.0
                 );
-                l.ruta = Some(ruta);
+                l.ruta = Some(ruta.clone());
                 l.modificado = false;
+                l.avisar(t::AV_GUARDADO);
                 let v = l.version;
                 self.auto.descartar();
                 self.auto.reiniciar(v);
+                self.prefs.reciente(&ruta);
+                self.recordar_carpeta(&ruta);
                 true
             }
             Err(e) => {
@@ -295,14 +376,15 @@ impl Activa {
         }
     }
 
-    fn exportar(&mut self, jpg: bool) {
+    pub(crate) fn exportar(&mut self, jpg: bool) {
+        self.lienzo.asentar();
         let (nombre, ext) = if jpg {
             (t::F_JPG, "jpg")
         } else {
             (t::F_PNG, "png")
         };
         let d = self
-            .dialogo()
+            .dialogo_archivo()
             .add_filter(nombre, &[ext])
             .set_file_name(format!("{}.{ext}", self.lienzo.nombre()));
         let Some(mut ruta) = d.save_file() else {
@@ -311,6 +393,7 @@ impl Activa {
         if ruta.extension().is_none() {
             ruta.set_extension(ext);
         }
+        self.recordar_carpeta(&ruta);
         // La composición y la codificación van en segundo plano: el documento
         // se clona barato (solo punteros a tiles).
         let doc = self.lienzo.doc.clone();
@@ -339,24 +422,170 @@ impl Activa {
                     }
                 }
             });
+        self.lienzo.avisar(t::AV_EXPORTANDO);
     }
 
-    fn importar(&mut self) {
-        let d = self
-            .dialogo()
-            .add_filter(t::F_IMAGENES, &["png", "jpg", "jpeg"]);
-        let Some(ruta) = d.pick_file() else {
-            return;
-        };
-        match inkora_io::importar_imagen(&ruta) {
-            Ok((_, _, grid)) => {
-                let nombre = ruta
-                    .file_stem()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| t::CAPA.to_string());
-                self.lienzo.importar_capa(nombre, grid);
+    pub(crate) fn importar_capa(&mut self) {
+        let d = self.dialogo_archivo().add_filter(t::F_IMAGENES, IMAGENES);
+        if let Some(rutas) = d.pick_files() {
+            for r in rutas {
+                self.capa_desde(&r);
+            }
+        }
+    }
+
+    fn capa_desde(&mut self, ruta: &Path) {
+        match inkora_io::leer_rgba(ruta) {
+            Ok((w, h, rgba)) => {
+                let c = self.centro_pegado(w, h);
+                self.lienzo.pegar(w, h, &rgba, c, nombre_de(ruta));
+                self.recordar_carpeta(ruta);
             }
             Err(e) => self.error(t::E_IMPORTAR, &e),
+        }
+    }
+
+    pub(crate) fn importar_referencia(&mut self) {
+        let d = self.dialogo_archivo().add_filter(t::F_IMAGENES, IMAGENES);
+        if let Some(rutas) = d.pick_files() {
+            for r in rutas {
+                self.referencia_desde(&r);
+            }
+        }
+    }
+
+    fn referencia_desde(&mut self, ruta: &Path) {
+        match inkora_io::leer_rgba(ruta) {
+            Ok((w, h, rgba)) => {
+                self.lienzo.anadir_referencia(Reference {
+                    name: nombre_de(ruta),
+                    width: w,
+                    height: h,
+                    rgba: Arc::new(rgba),
+                });
+                self.ver_referencias = true;
+                self.recordar_carpeta(ruta);
+            }
+            Err(e) => self.error(t::E_IMPORTAR, &e),
+        }
+    }
+
+    pub(crate) fn importar_pinceles(&mut self) {
+        let mut exts: Vec<&str> = PINCELES.to_vec();
+        exts.extend_from_slice(&["png", "jpg", "jpeg", "webp"]);
+        let d = self
+            .dialogo_archivo()
+            .add_filter(t::F_PINCELES, &exts)
+            .add_filter(t::F_TODOS, &["*"]);
+        if let Some(rutas) = d.pick_files() {
+            self.instalar_pinceles(&rutas);
+        }
+    }
+
+    /// Importa archivos de pinceles (ABR, GBR, GIH, PAT, KPP, bundle, SUT o
+    /// imágenes como puntas) y los guarda en la carpeta del usuario.
+    fn instalar_pinceles(&mut self, rutas: &[PathBuf]) {
+        let dir = inkora_io::pinceles::carpeta_usuario();
+        let mut nuevos = Vec::new();
+        let mut errores = Vec::new();
+        for r in rutas {
+            let res = inkora_io::pinceles::importar(r).and_then(|p| {
+                inkora_io::pinceles::instalar(
+                    &mut self.herramientas.biblioteca,
+                    &dir,
+                    p,
+                    t::CAT_IMPORTADOS,
+                )
+            });
+            match res {
+                Ok(i) => nuevos.extend(i.pinceles),
+                Err(e) => errores.push(format!("{}: {e:#}", r.display())),
+            }
+        }
+        if let Some(id) = nuevos.first() {
+            self.categoria = t::CAT_IMPORTADOS.to_string();
+            self.herramientas.elegir_pincel(id);
+            self.cache.pinceles.clear();
+            self.lienzo
+                .avisar(format!("{}: {}", t::AV_PINCELES_IMPORTADOS, nuevos.len()));
+        }
+        if !errores.is_empty() {
+            self.error(t::E_PINCELES, &anyhow::anyhow!(errores.join("\n")));
+        }
+    }
+
+    // ----- Portapapeles ------------------------------------------------------
+
+    /// Copia al portapapeles del sistema (y a uno interno por si falla).
+    pub(crate) fn copiar_portapapeles(&mut self, combinado: bool) -> bool {
+        self.lienzo.asentar();
+        let Some((w, h, rgba)) = self.lienzo.copiar(combinado) else {
+            self.lienzo.avisar(t::AV_NADA_QUE_COPIAR);
+            return false;
+        };
+        let sistema = arboard::Clipboard::new().and_then(|mut c| {
+            c.set_image(arboard::ImageData {
+                width: w as usize,
+                height: h as usize,
+                bytes: Cow::Borrowed(&rgba),
+            })
+        });
+        if let Err(e) = sistema {
+            log::warn!("Portapapeles del sistema no disponible: {e}");
+        }
+        self.portapapeles = Some((w, h, rgba));
+        self.lienzo.avisar(t::AV_COPIADO);
+        true
+    }
+
+    fn leer_portapapeles(&self) -> Option<(u32, u32, Vec<u8>)> {
+        let sistema = arboard::Clipboard::new().and_then(|mut c| c.get_image());
+        match sistema {
+            Ok(img) if img.width > 0 && img.height > 0 => {
+                Some((img.width as u32, img.height as u32, img.bytes.into_owned()))
+            }
+            // Si el sistema tiene otra cosa (texto), no se pega lo interno.
+            Err(arboard::Error::ContentNotAvailable) => None,
+            _ => self.portapapeles.clone(),
+        }
+    }
+
+    /// Dónde se pega: el centro de la selección o el de la vista.
+    fn centro_pegado(&self, w: u32, h: u32) -> (f64, f64) {
+        if let Some(s) = &self.lienzo.doc.selection {
+            let b = s.bounds();
+            if !b.is_empty() {
+                return ((b.x0 + b.x1) as f64 / 2.0, (b.y0 + b.y1) as f64 / 2.0);
+            }
+        }
+        let (dw, dh) = self.lienzo.tam_f();
+        let c = self.centro_doc();
+        // Que no quede fuera del lienzo si la vista mira a otra parte.
+        let x = c.0.clamp(0.0, dw);
+        let y = c.1.clamp(0.0, dh);
+        if (w as f64) >= dw && (h as f64) >= dh {
+            return (dw / 2.0, dh / 2.0);
+        }
+        (x, y)
+    }
+
+    pub(crate) fn pegar_portapapeles(&mut self, referencia: bool) {
+        let Some((w, h, rgba)) = self.leer_portapapeles() else {
+            self.lienzo.avisar(t::AV_PORTAPAPELES_VACIO);
+            return;
+        };
+        if referencia {
+            let n = self.lienzo.doc.references.len() + 1;
+            self.lienzo.anadir_referencia(Reference {
+                name: format!("{} {n}", t::REFERENCIA),
+                width: w,
+                height: h,
+                rgba: Arc::new(rgba),
+            });
+            self.ver_referencias = true;
+        } else {
+            let c = self.centro_pegado(w, h);
+            self.lienzo.pegar(w, h, &rgba, c, t::PEGADO.to_string());
         }
     }
 

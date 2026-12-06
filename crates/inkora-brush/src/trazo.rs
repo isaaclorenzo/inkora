@@ -33,7 +33,10 @@ pub struct Trazo {
 impl Trazo {
     pub fn new(pincel: Resuelto, curva: PressureCurve, semilla: u64) -> Self {
         let mut motor = StrokeEngine::con_semilla(pincel.ajustes.clone(), curva, semilla);
-        motor.cuadros = pincel.punta.as_ref().map_or(1, |p| p.cuadros.len().max(1) as u32);
+        motor.cuadros = pincel
+            .punta
+            .as_ref()
+            .map_or(1, |p| p.cuadros.len().max(1) as u32);
         Self {
             pincel,
             motor,
@@ -194,7 +197,8 @@ pub fn vista_previa(pincel: &Resuelto, w: u32, h: u32, tinta: Color) -> Vec<u8> 
     for i in 0..=n {
         let f = i as f32 / n as f32;
         let x = margen + (w as f32 - 2.0 * margen) * f;
-        let y = alto / 2.0 + (f * std::f32::consts::TAU).sin() * (alto / 2.0 - margen).max(0.0) * 0.55;
+        let y =
+            alto / 2.0 + (f * std::f32::consts::TAU).sin() * (alto / 2.0 - margen).max(0.0) * 0.55;
         // Presión en campana: entra fino, sale fino.
         let p = (f * std::f32::consts::PI).sin().powf(0.7).max(0.05);
         let mut ip = InputPoint::new(x, y, p);

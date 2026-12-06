@@ -1,54 +1,88 @@
-//! Interfaz profesional: menús, caja de herramientas, barra de propiedades,
-//! paneles de color y capas, lienzo y barra de estado.
+//! Interfaz: menús, barra de herramientas con iconos, barra de opciones de
+//! la herramienta, barra de estado y el lienzo con sus guías (selección,
+//! transformación, lazo, degradado y cursor del pincel).
 
-use egui::{Color32, RichText};
-use inkora_core::{Color, LayerProps};
+use std::time::Duration;
+
+use egui::{Color32, Pos2, RichText, Stroke};
+use inkora_core::{Color, LayerId, MaskOp};
+use rustc_hash::FxHashMap;
 
 use crate::app::{Activa, Captura, Gesto};
-use crate::archivo::Accion;
-use crate::herramientas::Herramienta;
-use crate::lienzo::{Lienzo, PintarLienzo};
+use crate::comandos::Comando;
+use crate::herramientas::{
+    self as hr, ColoresDegradado, FormaMarco, Herramienta, ModoLazo, Muestra,
+};
+use crate::iconos as ic;
+use crate::lienzo::PintarLienzo;
+use crate::preferencias::EstiloCursor;
 use crate::{sistema, tema, textos as t};
 
-fn a_color32(c: Color) -> Color32 {
+/// Texturas de la interfaz que se reutilizan entre fotogramas.
+#[derive(Default)]
+pub struct Cache {
+    /// Miniaturas de capa: id → (firma, textura).
+    pub miniaturas: FxHashMap<LayerId, (u64, egui::TextureHandle)>,
+    /// Vistas previas de pinceles: id → (ajustes serializados, textura).
+    pub pinceles: FxHashMap<String, (u64, egui::TextureHandle)>,
+    /// Imágenes de referencia: puntero de los datos → textura.
+    pub referencias: FxHashMap<usize, egui::TextureHandle>,
+}
+
+pub fn a_color32(c: Color) -> Color32 {
     let c = c.to_u8();
     Color32::from_rgb(c[0], c[1], c[2])
 }
 
-fn de_color32(c: Color32) -> Color {
+pub fn de_color32(c: Color32) -> Color {
     Color::from_u8(c.r(), c.g(), c.b(), 255)
 }
 
-/// Preajustes del diálogo de nuevo documento.
-const PREAJUSTES: &[(&str, u32, u32)] = &[
-    ("1920 × 1080 (Full HD)", 1920, 1080),
-    ("3840 × 2160 (4K)", 3840, 2160),
-    ("A4 vertical a 300 ppp", 2480, 3508),
-    ("A4 horizontal a 300 ppp", 3508, 2480),
-    ("2000 × 2000 (cuadrado)", 2000, 2000),
-];
+/// Cuadros grises del fondo transparente.
+pub fn cuadricula(p: &egui::Painter, r: egui::Rect, lado: f32) {
+    p.rect_filled(r, 0.0, Color32::from_gray(200));
+    let n_x = (r.width() / lado).ceil() as i32;
+    let n_y = (r.height() / lado).ceil() as i32;
+    for y in 0..n_y {
+        for x in 0..n_x {
+            if (x + y) % 2 == 0 {
+                continue;
+            }
+            let c = egui::Rect::from_min_size(
+                r.min + egui::vec2(x as f32 * lado, y as f32 * lado),
+                egui::vec2(lado, lado),
+            )
+            .intersect(r);
+            p.rect_filled(c, 0.0, Color32::from_gray(150));
+        }
+    }
+}
 
-pub struct DialogoNuevo {
-    pub ancho: u32,
-    pub alto: u32,
-    pub transparente: bool,
+/// Botón de icono cuadrado.
+pub fn boton_icono(ui: &mut egui::Ui, icono: &str, activo: bool, lado: f32) -> egui::Response {
+    ui.add(
+        egui::Button::selectable(activo, RichText::new(icono).size(lado * 0.55))
+            .min_size(egui::vec2(lado, lado)),
+    )
 }
 
 impl Activa {
     pub(crate) fn interfaz(&mut self, ui: &mut egui::Ui) {
         self.menus(ui);
         if self.paneles {
-            self.barra_propiedades(ui);
+            self.barra_opciones(ui);
             self.barra_estado(ui);
-            self.caja_herramientas(ui);
+            self.barra_herramientas(ui);
             self.panel_derecho(ui);
         }
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(tema::FONDO_TRABAJO))
+            .frame(egui::Frame::NONE.fill(tema::fondo_trabajo(&self.prefs)))
             .show(ui, |ui| self.lienzo_ui(ui));
 
         let ctx = ui.ctx().clone();
         self.dialogos(&ctx);
+        self.editor_pincel(&ctx);
+        self.ventana_referencias(&ctx);
         #[cfg(windows)]
         let recibidas = self.lapiz.as_ref().map_or(0, |l| l.received());
         #[cfg(not(windows))]
@@ -56,427 +90,705 @@ impl Activa {
         self.stats.panel(&ctx, &mut self.ver_depuracion, recibidas);
     }
 
-    // ----- Menús -------------------------------------------------------------
+    // ----- Menús -----------------------------------------------------------------
+
+    /// Una entrada de menú de un comando, con su icono y atajo.
+    fn item(&mut self, ui: &mut egui::Ui, c: Comando) {
+        let b = egui::Button::new(format!("{}  {}", c.icono(), c.nombre()))
+            .shortcut_text(self.atajos.texto(c));
+        if ui.add_enabled(self.habilitado(c), b).clicked() {
+            self.ejecutar(c);
+            ui.close();
+        }
+    }
+
+    /// Entrada con casilla (opciones que se activan y desactivan).
+    fn item_casilla(&mut self, ui: &mut egui::Ui, c: Comando, marcado: bool) {
+        let marca = if marcado { ic::CHECK } else { " " };
+        let b = egui::Button::new(format!("{marca}  {}", c.nombre()))
+            .shortcut_text(self.atajos.texto(c));
+        if ui.add_enabled(self.habilitado(c), b).clicked() {
+            self.ejecutar(c);
+            ui.close();
+        }
+    }
+
+    fn items(&mut self, ui: &mut egui::Ui, lista: &[Option<Comando>]) {
+        for c in lista {
+            match c {
+                Some(c) => self.item(ui, *c),
+                None => {
+                    ui.separator();
+                }
+            }
+        }
+    }
 
     fn menus(&mut self, ui: &mut egui::Ui) {
+        use Comando::*;
         egui::Panel::top("menus").show(ui, |ui| {
             egui::MenuBar::new().ui(ui, |ui| {
-                ui.menu_button(t::M_ARCHIVO, |ui| {
-                    let entradas = [
-                        (t::M_NUEVO, "Ctrl+N", Some(Accion::Nuevo)),
-                        (t::M_ABRIR, "Ctrl+O", Some(Accion::Abrir)),
-                        ("", "", None),
-                        (t::M_GUARDAR, "Ctrl+S", Some(Accion::Guardar)),
-                        (t::M_GUARDAR_COMO, "Ctrl+Mayús+S", Some(Accion::GuardarComo)),
-                        ("", "", None),
-                        (t::M_IMPORTAR, "", Some(Accion::Importar)),
-                        (t::M_EXPORTAR_PNG, "Ctrl+E", Some(Accion::ExportarPng)),
-                        (t::M_EXPORTAR_JPG, "", Some(Accion::ExportarJpg)),
-                        ("", "", None),
-                        (t::M_SALIR, "Alt+F4", Some(Accion::Salir)),
-                    ];
-                    for (texto, atajo, accion) in entradas {
-                        let Some(accion) = accion else {
+                ui.label(RichText::new(ic::FEATHER).color(tema::ACENTO).size(16.0));
+                ui.menu_button("Archivo", |ui| {
+                    self.items(ui, &[Some(Nuevo), Some(Abrir)]);
+                    let recientes = self.prefs.recientes.clone();
+                    ui.add_enabled_ui(!recientes.is_empty(), |ui| {
+                        ui.menu_button(format!("{}  Abrir reciente", ic::HOURGLASS), |ui| {
+                            for r in recientes {
+                                let n = r
+                                    .file_name()
+                                    .map(|n| n.to_string_lossy().into_owned())
+                                    .unwrap_or_default();
+                                if ui
+                                    .button(n)
+                                    .on_hover_text(r.display().to_string())
+                                    .clicked()
+                                {
+                                    ui.close();
+                                    self.abrir_reciente = Some(r);
+                                    self.window.request_redraw();
+                                }
+                            }
                             ui.separator();
-                            continue;
-                        };
-                        if ui
-                            .add(egui::Button::new(texto).shortcut_text(atajo))
-                            .clicked()
-                        {
-                            self.pedir(accion);
-                            ui.close();
+                            if ui.button("Vaciar lista").clicked() {
+                                self.prefs.recientes.clear();
+                                ui.close();
+                            }
+                        });
+                    });
+                    self.items(
+                        ui,
+                        &[
+                            None,
+                            Some(Guardar),
+                            Some(GuardarComo),
+                            None,
+                            Some(ImportarCapa),
+                            Some(ImportarReferencia),
+                            Some(ImportarPinceles),
+                            None,
+                            Some(ExportarPng),
+                            Some(ExportarJpg),
+                            None,
+                            Some(Salir),
+                        ],
+                    );
+                });
+                ui.menu_button("Edición", |ui| {
+                    self.items(
+                        ui,
+                        &[
+                            Some(Deshacer),
+                            Some(Rehacer),
+                            None,
+                            Some(Cortar),
+                            Some(Copiar),
+                            Some(CopiarCombinado),
+                            Some(Pegar),
+                            Some(PegarReferencia),
+                            Some(Borrar),
+                            None,
+                            Some(RellenarPrincipal),
+                            Some(RellenarSecundario),
+                            None,
+                            Some(Transformar),
+                            Some(CapaVoltearH),
+                            Some(CapaVoltearV),
+                            None,
+                            Some(EditarAtajos),
+                            Some(Preferencias),
+                        ],
+                    );
+                });
+                ui.menu_button("Imagen", |ui| {
+                    ui.menu_button(format!("{}  Ajustes", ic::SLIDERS), |ui| {
+                        self.items(
+                            ui,
+                            &[
+                                Some(Niveles),
+                                Some(TonoSaturacion),
+                                Some(BalanceColor),
+                                Some(BrilloContraste),
+                                None,
+                                Some(Desaturar),
+                                Some(Invertir),
+                                Some(Posterizar),
+                                Some(Umbral),
+                                None,
+                                Some(LuminosidadAOpacidad),
+                                Some(Colorear),
+                            ],
+                        );
+                    });
+                    ui.separator();
+                    self.items(
+                        ui,
+                        &[
+                            Some(TamanoImagen),
+                            Some(TamanoLienzo),
+                            Some(RecortarSeleccion),
+                            None,
+                            Some(Girar90),
+                            Some(Girar90Izq),
+                            Some(Girar180),
+                            Some(VoltearLienzoH),
+                            Some(VoltearLienzoV),
+                        ],
+                    );
+                    ui.separator();
+                    ui.menu_button(format!("{}  Color del papel", ic::PALETTE), |ui| {
+                        let mut c = a_color32(Color {
+                            a: 1.0,
+                            ..self.lienzo.doc.background
+                        });
+                        let transparente = self.lienzo.doc.background.a < 0.01;
+                        if egui::color_picker::color_picker_color32(
+                            ui,
+                            &mut c,
+                            egui::color_picker::Alpha::Opaque,
+                        ) {
+                            self.lienzo.cambiar_papel(de_color32(c));
                         }
-                    }
+                        let mut tr = transparente;
+                        if ui.checkbox(&mut tr, t::N_TRANSPARENTE).changed() {
+                            let mut b = self.lienzo.doc.background;
+                            b.a = if tr { 0.0 } else { 1.0 };
+                            self.lienzo.cambiar_papel(b);
+                        }
+                    });
                 });
-                ui.menu_button(t::M_EDITAR, |ui| {
-                    if ui
-                        .add_enabled(
-                            self.lienzo.historial.can_undo(),
-                            egui::Button::new(t::M_DESHACER).shortcut_text("Ctrl+Z"),
-                        )
-                        .clicked()
-                    {
-                        self.lienzo.deshacer();
-                    }
-                    if ui
-                        .add_enabled(
-                            self.lienzo.historial.can_redo(),
-                            egui::Button::new(t::M_REHACER).shortcut_text("Ctrl+Mayús+Z"),
-                        )
-                        .clicked()
-                    {
-                        self.lienzo.rehacer();
-                    }
+                ui.menu_button("Capa", |ui| {
+                    self.items(
+                        ui,
+                        &[
+                            Some(CapaNueva),
+                            Some(CapaCarpeta),
+                            Some(CapaDuplicar),
+                            Some(CapaBorrar),
+                            None,
+                            Some(CapaAgrupar),
+                            Some(CapaDesagrupar),
+                            None,
+                        ],
+                    );
+                    let c = self.lienzo.doc.active_layer();
+                    let (clip, alfa, bloq, refe) = (c.clip, c.lock_alpha, c.locked, c.reference);
+                    self.item_casilla(ui, CapaRecorte, clip);
+                    self.item_casilla(ui, CapaBloqueoAlfa, alfa);
+                    self.item_casilla(ui, CapaBloquear, bloq);
+                    self.item_casilla(ui, CapaReferencia, refe);
+                    self.items(
+                        ui,
+                        &[
+                            None,
+                            Some(CapaFusionarAbajo),
+                            Some(CapaFusionarVisibles),
+                            Some(CapaAcoplar),
+                            None,
+                        ],
+                    );
+                    ui.menu_button(format!("{}  Organizar", ic::SORT_ASCENDING), |ui| {
+                        self.items(
+                            ui,
+                            &[
+                                Some(CapaAlFrente),
+                                Some(CapaSubir),
+                                Some(CapaBajar),
+                                Some(CapaAlFondo),
+                            ],
+                        );
+                    });
+                    self.items(ui, &[None, Some(CapaPropiedades)]);
                 });
-                ui.menu_button(t::M_CAPA, |ui| {
-                    self.botones_capa(ui, true);
+                ui.menu_button("Selección", |ui| {
+                    self.items(
+                        ui,
+                        &[
+                            Some(SelTodo),
+                            Some(SelNada),
+                            Some(SelReseleccionar),
+                            Some(SelInvertir),
+                            None,
+                            Some(SelDeCapa),
+                            None,
+                            Some(SelExpandir),
+                            Some(SelContraer),
+                            Some(SelCalar),
+                        ],
+                    );
                 });
-                ui.menu_button(t::M_VISTA, |ui| {
-                    if ui
-                        .add(egui::Button::new(t::M_AJUSTAR).shortcut_text("0"))
-                        .clicked()
-                    {
-                        self.lienzo.ajustar_vista();
-                    }
-                    if ui
-                        .add(egui::Button::new(t::M_TAMANO_REAL).shortcut_text("Ctrl+1"))
-                        .clicked()
-                    {
-                        self.zoom_centro(None);
-                    }
-                    if ui
-                        .add(egui::Button::new(t::M_ACERCAR).shortcut_text("+"))
-                        .clicked()
-                    {
-                        self.zoom_centro(Some(1.25));
-                    }
-                    if ui
-                        .add(egui::Button::new(t::M_ALEJAR).shortcut_text("−"))
-                        .clicked()
-                    {
-                        self.zoom_centro(Some(0.8));
-                    }
-                    ui.separator();
-                    let mut espejo = self.lienzo.vista.espejo;
-                    if ui.checkbox(&mut espejo, t::M_ESPEJO).changed() {
-                        self.alternar_espejo();
-                    }
-                    if ui.button(t::M_ENDEREZAR).clicked() {
-                        self.enderezar();
-                    }
-                    ui.separator();
-                    ui.checkbox(&mut self.paneles, t::M_PANELES);
-                    let mut completa = self.pantalla_completa;
-                    if ui.checkbox(&mut completa, t::M_PANTALLA_COMPLETA).changed() {
-                        self.alternar_pantalla_completa();
-                    }
-                    ui.checkbox(&mut self.ver_depuracion, t::M_DEPURACION);
-                });
-                ui.menu_button(t::M_AYUDA, |ui| {
-                    if ui.button(t::M_ATAJOS).clicked() {
-                        self.ver_atajos = true;
+                ui.menu_button("Filtro", |ui| {
+                    let ultimo = self.ultimo_filtro.map(|(_, n)| n);
+                    let b = egui::Button::new(format!(
+                        "{}  {}",
+                        ic::ARROWS_CLOCKWISE,
+                        ultimo.map_or(RepetirFiltro.nombre().to_string(), |n| format!(
+                            "Repetir: {}",
+                            n.trim_end_matches('…')
+                        ))
+                    ))
+                    .shortcut_text(self.atajos.texto(RepetirFiltro));
+                    if ui.add_enabled(ultimo.is_some(), b).clicked() {
+                        self.ejecutar(RepetirFiltro);
                         ui.close();
                     }
-                    if ui.button(t::M_ACERCA).clicked() {
-                        self.ver_acerca = true;
-                        ui.close();
-                    }
+                    ui.separator();
+                    self.items(
+                        ui,
+                        &[Some(Desenfoque), Some(Enfocar), Some(Ruido), Some(Mosaico)],
+                    );
+                });
+                ui.menu_button("Vista", |ui| {
+                    self.items(
+                        ui,
+                        &[
+                            Some(Acercar),
+                            Some(Alejar),
+                            Some(Ajustar),
+                            Some(TamanoReal),
+                            None,
+                        ],
+                    );
+                    let espejo = self.lienzo.vista.espejo;
+                    self.item_casilla(ui, Espejo, espejo);
+                    self.items(
+                        ui,
+                        &[
+                            Some(GirarVistaIzq),
+                            Some(GirarVistaDer),
+                            Some(Enderezar),
+                            None,
+                        ],
+                    );
+                    let (p, pc, r, d) = (
+                        self.paneles,
+                        self.pantalla_completa,
+                        self.ver_referencias,
+                        self.ver_depuracion,
+                    );
+                    self.item_casilla(ui, Paneles, p);
+                    self.item_casilla(ui, PantallaCompleta, pc);
+                    self.item_casilla(ui, VerReferencias, r);
+                    let e = self.editor_pincel;
+                    self.item_casilla(ui, EditorPincel, e);
+                    self.item_casilla(ui, Depuracion, d);
+                });
+                ui.menu_button("Ayuda", |ui| {
+                    self.items(
+                        ui,
+                        &[Some(VerAtajos), Some(EditarAtajos), None, Some(Acerca)],
+                    );
                 });
             });
         });
     }
 
-    // ----- Barra de propiedades ---------------------------------------------
+    // ----- Barra de herramientas ------------------------------------------------------
 
-    fn barra_propiedades(&mut self, ui: &mut egui::Ui) {
-        egui::Panel::top("propiedades").show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
+    fn barra_herramientas(&mut self, ui: &mut egui::Ui) {
+        let lado = 36.0;
+        egui::Panel::left("herramientas")
+            .resizable(false)
+            .exact_size(lado + 14.0)
+            .show(ui, |ui| {
+                ui.add_space(6.0);
+                ui.spacing_mut().item_spacing.y = 3.0;
+                ui.vertical_centered(|ui| {
+                    for h in Herramienta::BARRA {
+                        let Some(h) = h else {
+                            ui.add_space(4.0);
+                            ui.separator();
+                            ui.add_space(2.0);
+                            continue;
+                        };
+                        let activa = self.herramientas.activa == h;
+                        let atajo = self.atajos.texto(h.comando());
+                        let ayuda = if atajo.is_empty() {
+                            h.nombre().to_string()
+                        } else {
+                            format!("{}  ({atajo})", h.nombre())
+                        };
+                        let r = boton_icono(ui, h.icono(&self.herramientas), activa, lado)
+                            .on_hover_text(ayuda);
+                        if r.clicked() {
+                            self.elegir_herramienta(h, false);
+                        }
+                        // Variantes con clic derecho.
+                        r.context_menu(|ui| match h {
+                            Herramienta::Marco => {
+                                let m = &mut self.herramientas.marco;
+                                ui.selectable_value(
+                                    m,
+                                    FormaMarco::Rectangulo,
+                                    format!("{}  Rectángulo", ic::RECTANGLE_DASHED),
+                                );
+                                ui.selectable_value(
+                                    m,
+                                    FormaMarco::Elipse,
+                                    format!("{}  Elipse", ic::CIRCLE_DASHED),
+                                );
+                            }
+                            Herramienta::Lazo => {
+                                let m = &mut self.herramientas.lazo;
+                                ui.selectable_value(
+                                    m,
+                                    ModoLazo::Libre,
+                                    format!("{}  Lazo libre", ic::LASSO),
+                                );
+                                ui.selectable_value(
+                                    m,
+                                    ModoLazo::Poligonal,
+                                    format!("{}  Lazo poligonal", ic::POLYGON),
+                                );
+                            }
+                            _ => {
+                                ui.label(h.nombre());
+                            }
+                        });
+                    }
+                    ui.add_space(8.0);
+                    self.muestras_color(ui, lado);
+                });
+            });
+    }
+
+    /// Colores principal y secundario superpuestos, como en Photoshop.
+    fn muestras_color(&mut self, ui: &mut egui::Ui, lado: f32) {
+        let (r, resp) = ui.allocate_exact_size(egui::vec2(lado, lado + 10.0), egui::Sense::click());
+        let p = ui.painter();
+        let t = lado * 0.62;
+        let sec = egui::Rect::from_min_size(r.max - egui::vec2(t, t + 6.0), egui::vec2(t, t));
+        let pri = egui::Rect::from_min_size(r.min, egui::vec2(t, t));
+        p.rect_filled(sec, 3.0, a_color32(self.herramientas.color_secundario));
+        p.rect_stroke(
+            sec,
+            3.0,
+            (1.0, Color32::from_gray(120)),
+            egui::StrokeKind::Outside,
+        );
+        p.rect_filled(pri, 3.0, a_color32(self.herramientas.color));
+        p.rect_stroke(pri, 3.0, (1.5, Color32::WHITE), egui::StrokeKind::Outside);
+        if resp.clicked()
+            && let Some(pos) = resp.interact_pointer_pos()
+            && sec.contains(pos)
+            && !pri.contains(pos)
+        {
+            self.herramientas.intercambiar_colores();
+        }
+        resp.on_hover_text(
+            "Color principal y secundario (clic en el secundario o X para intercambiar)",
+        );
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            if ui
+                .small_button(ic::ARROWS_LEFT_RIGHT)
+                .on_hover_text(format!(
+                    "Intercambiar ({})",
+                    self.atajos.texto(Comando::IntercambiarColores)
+                ))
+                .clicked()
+            {
+                self.herramientas.intercambiar_colores();
+            }
+            if ui
+                .small_button(ic::CIRCLE_HALF)
+                .on_hover_text(format!(
+                    "Negro y blanco ({})",
+                    self.atajos.texto(Comando::ColoresDefecto)
+                ))
+                .clicked()
+            {
+                self.herramientas.colores_defecto();
+            }
+        });
+    }
+
+    // ----- Barra de opciones de la herramienta ------------------------------------------
+
+    fn barra_opciones(&mut self, ui: &mut egui::Ui) {
+        egui::Panel::top("opciones").show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.set_min_height(30.0);
                 let h = self.herramientas.activa;
+                ui.label(RichText::new(h.icono(&self.herramientas)).size(18.0).color(tema::ACENTO));
                 ui.label(RichText::new(h.nombre()).strong());
                 ui.separator();
-                match self.herramientas.ajustes_mut(h) {
-                    Some(a) => {
-                        ui.label(t::P_TAMANO);
-                        ui.add(
-                            egui::Slider::new(
-                                &mut a.size,
-                                inkora_brush::BrushSettings::SIZE_MIN
-                                    ..=inkora_brush::BrushSettings::SIZE_MAX,
-                            )
-                            .logarithmic(true)
-                            .max_decimals(1)
-                            .suffix(" px"),
-                        );
-                        ui.label(t::P_OPACIDAD);
-                        porcentaje(ui, &mut a.opacity);
-                        ui.label(t::P_FLUJO);
-                        porcentaje(ui, &mut a.flow);
-                        if a.antialias() {
-                            ui.label(t::P_DUREZA);
-                            porcentaje(ui, &mut a.hardness);
-                        }
-                        ui.label(t::P_SUAVIZADO);
-                        porcentaje(ui, &mut a.smoothing);
+                if self.lienzo.transformacion.is_some() {
+                    self.opciones_transformacion(ui);
+                    return;
+                }
+                match h {
+                    Herramienta::Pincel | Herramienta::Borrador => self.opciones_pincel(ui, h),
+                    Herramienta::Marco => {
+                        let m = &mut self.herramientas.marco;
+                        ui.selectable_value(m, FormaMarco::Rectangulo, ic::RECTANGLE_DASHED)
+                            .on_hover_text("Rectángulo");
+                        ui.selectable_value(m, FormaMarco::Elipse, ic::CIRCLE_DASHED)
+                            .on_hover_text("Elipse");
                         ui.separator();
-                        ui.label(t::P_PRESION);
-                        ui.checkbox(&mut a.size_pressure, t::P_PRESION_TAMANO);
-                        if a.size_pressure {
-                            ui.label(t::P_TAMANO_MIN);
-                            porcentaje(ui, &mut a.min_size);
-                        }
-                        ui.checkbox(&mut a.opacity_pressure, t::P_PRESION_OPACIDAD);
-                        ui.checkbox(&mut a.flow_pressure, t::P_PRESION_FLUJO);
+                        self.opciones_op(ui);
+                        ui.checkbox(&mut self.herramientas.sel_suave, "Suavizar bordes");
+                        ui.weak("Mayús: proporción fija");
                     }
-                    None => {
-                        ui.label(match h {
-                            Herramienta::Cuentagotas => t::P_AYUDA_CUENTAGOTAS,
+                    Herramienta::Lazo => {
+                        let m = &mut self.herramientas.lazo;
+                        ui.selectable_value(m, ModoLazo::Libre, format!("{} Libre", ic::LASSO));
+                        ui.selectable_value(m, ModoLazo::Poligonal, format!("{} Poligonal", ic::POLYGON));
+                        ui.separator();
+                        self.opciones_op(ui);
+                        if self.herramientas.lazo == ModoLazo::Poligonal {
+                            ui.weak("Clic: vértice · Intro o clic en el inicio: cerrar · Retroceso: deshacer vértice");
+                        }
+                    }
+                    Herramienta::Varita => {
+                        self.opciones_op(ui);
+                        self.opciones_region(ui, false);
+                        ui.checkbox(&mut self.herramientas.sel_suave, "Suavizar");
+                    }
+                    Herramienta::Relleno => {
+                        self.opciones_region(ui, true);
+                    }
+                    Herramienta::Degradado => {
+                        use inkora_core::fill::TipoDegradado as T;
+                        let d = &mut self.herramientas.degradado;
+                        for (tipo, nombre) in [
+                            (T::Lineal, "Lineal"),
+                            (T::Radial, "Radial"),
+                            (T::Reflejado, "Reflejado"),
+                            (T::Angular, "Angular"),
+                            (T::Diamante, "Diamante"),
+                        ] {
+                            ui.selectable_value(d, tipo, nombre);
+                        }
+                        ui.separator();
+                        let c = &mut self.herramientas.colores_degradado;
+                        ui.selectable_value(c, ColoresDegradado::PrincipalSecundario, "Principal → secundario");
+                        ui.selectable_value(c, ColoresDegradado::PrincipalTransparente, "Principal → transparente");
+                        ui.weak("Mayús: ángulos de 45°");
+                    }
+                    Herramienta::Mover => {
+                        ui.weak("Arrastra para mover la capa o la selección · Flechas: 1 px (Mayús: 10 px)");
+                        ui.separator();
+                        if ui
+                            .button(format!("{} {}", ic::BOUNDING_BOX, Comando::Transformar.nombre()))
+                            .on_hover_text(self.atajos.texto(Comando::Transformar))
+                            .clicked()
+                        {
+                            self.ejecutar(Comando::Transformar);
+                        }
+                        for c in [Comando::CapaVoltearH, Comando::CapaVoltearV] {
+                            if ui.button(c.icono()).on_hover_text(c.nombre()).clicked() {
+                                self.ejecutar(c);
+                            }
+                        }
+                    }
+                    Herramienta::Cuentagotas => {
+                        ui.weak(t::P_AYUDA_CUENTAGOTAS);
+                    }
+                    Herramienta::Mano | Herramienta::Lupa | Herramienta::GirarVista => {
+                        ui.weak(match h {
                             Herramienta::Mano => t::P_AYUDA_MANO,
                             Herramienta::Lupa => t::P_AYUDA_LUPA,
                             _ => t::P_AYUDA_GIRAR,
                         });
+                        ui.separator();
+                        for c in [Comando::Ajustar, Comando::TamanoReal, Comando::Espejo, Comando::Enderezar] {
+                            if ui.button(c.icono()).on_hover_text(c.nombre()).clicked() {
+                                self.ejecutar(c);
+                            }
+                        }
                     }
                 }
             });
         });
     }
 
-    // ----- Caja de herramientas ---------------------------------------------
-
-    fn caja_herramientas(&mut self, ui: &mut egui::Ui) {
-        egui::Panel::left("caja")
-            .resizable(false)
-            .exact_size(118.0)
-            .show(ui, |ui| {
-                ui.add_space(4.0);
-                for h in Herramienta::TODAS {
-                    let b = egui::Button::selectable(self.herramientas.activa == h, h.nombre())
-                        .min_size(egui::vec2(104.0, 26.0));
-                    if ui.add(b).clicked() {
-                        self.herramientas.activa = h;
-                    }
-                }
-                ui.add_space(12.0);
-                ui.separator();
-                // Muestras de color principal y secundario.
-                let (r, _) = ui.allocate_exact_size(egui::vec2(104.0, 56.0), egui::Sense::hover());
-                let p = ui.painter();
-                let sec = egui::Rect::from_min_size(
-                    r.min + egui::vec2(36.0, 18.0),
-                    egui::vec2(36.0, 36.0),
-                );
-                let pri = egui::Rect::from_min_size(
-                    r.min + egui::vec2(16.0, 2.0),
-                    egui::vec2(36.0, 36.0),
-                );
-                p.rect_filled(sec, 2.0, a_color32(self.herramientas.color_secundario));
-                p.rect_stroke(sec, 2.0, (1.0, Color32::GRAY), egui::StrokeKind::Outside);
-                p.rect_filled(pri, 2.0, a_color32(self.herramientas.color));
-                p.rect_stroke(pri, 2.0, (1.0, Color32::WHITE), egui::StrokeKind::Outside);
-                if ui
-                    .small_button(t::COLOR_INTERCAMBIAR)
-                    .on_hover_text(t::COLOR_INTERCAMBIAR_AYUDA)
-                    .clicked()
-                {
-                    self.herramientas.intercambiar_colores();
-                }
-            });
-    }
-
-    // ----- Panel derecho: color y capas ---------------------------------------
-
-    fn panel_derecho(&mut self, ui: &mut egui::Ui) {
-        egui::Panel::right("paneles")
-            .resizable(true)
-            .default_size(280.0)
-            .size_range(220.0..=480.0)
-            .show(ui, |ui| {
-                egui::ScrollArea::vertical()
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        egui::CollapsingHeader::new(RichText::new(t::PANEL_COLOR).strong())
-                            .default_open(true)
-                            .show(ui, |ui| self.panel_color(ui));
-                        egui::CollapsingHeader::new(RichText::new(t::PANEL_CAPAS).strong())
-                            .default_open(true)
-                            .show(ui, |ui| self.panel_capas(ui));
-                        egui::CollapsingHeader::new(RichText::new(t::PANEL_HISTORIAL).strong())
-                            .default_open(false)
-                            .show(ui, |ui| self.panel_historial(ui));
-                    });
-            });
-    }
-
-    fn panel_color(&mut self, ui: &mut egui::Ui) {
-        let mut c = a_color32(self.herramientas.color);
-        if egui::widgets::color_picker::color_picker_color32(
-            ui,
-            &mut c,
-            egui::widgets::color_picker::Alpha::Opaque,
-        ) {
-            self.herramientas.color = de_color32(c);
-        }
-        ui.horizontal(|ui| {
-            ui.label(t::COLOR_HEX);
-            let r = ui.add(egui::TextEdit::singleline(&mut self.hex).desired_width(90.0));
-            if r.changed()
-                && let Some(c) = Color::from_hex(&self.hex)
-            {
-                self.herramientas.color = Color { a: 1.0, ..c };
-            }
-            if !r.has_focus() {
-                self.hex = self.herramientas.color.to_hex();
-            }
-        });
-        if !self.herramientas.recientes.is_empty() {
-            ui.label(t::COLOR_RECIENTES);
-            let mut elegido = None;
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
-                for c in &self.herramientas.recientes {
-                    let (r, resp) =
-                        ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::click());
-                    ui.painter().rect_filled(r, 2.0, a_color32(*c));
-                    if resp.clicked() {
-                        elegido = Some(*c);
-                    }
-                }
-            });
-            if let Some(c) = elegido {
-                self.herramientas.color = c;
-            }
-        }
-    }
-
-    fn botones_capa(&mut self, ui: &mut egui::Ui, menu: bool) {
-        let varias = self.lienzo.doc.layers.len() > 1;
-        let abajo = self.lienzo.doc.active > 0;
-        let boton = |ui: &mut egui::Ui, activo: bool, texto: &str| {
-            let r = ui.add_enabled(activo, egui::Button::new(texto));
-            if r.clicked() && menu {
-                ui.close();
-            }
-            r.clicked()
-        };
-        if boton(ui, true, t::CAPA_NUEVA) {
-            self.lienzo.nueva_capa();
-        }
-        if boton(ui, true, t::CAPA_DUPLICAR) {
-            self.lienzo.duplicar_capa();
-        }
-        if boton(ui, varias, t::CAPA_BORRAR) {
-            self.lienzo.borrar_capa();
-        }
-        if boton(ui, abajo, t::CAPA_FUSIONAR) {
-            self.lienzo.fusionar_abajo();
-        }
-    }
-
-    fn panel_capas(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_wrapped(|ui| self.botones_capa(ui, false));
-        ui.horizontal(|ui| {
-            let n = self.lienzo.doc.layers.len();
-            let i = self.lienzo.doc.active;
-            if ui
-                .add_enabled(i + 1 < n, egui::Button::new(t::CAPA_SUBIR))
-                .on_hover_text(t::CAPA_SUBIR_AYUDA)
-                .clicked()
-            {
-                self.lienzo.mover_capa(1);
-            }
-            if ui
-                .add_enabled(i > 0, egui::Button::new(t::CAPA_BAJAR))
-                .on_hover_text(t::CAPA_BAJAR_AYUDA)
-                .clicked()
-            {
-                self.lienzo.mover_capa(-1);
-            }
-        });
-
-        // Opacidad de la capa activa: vista previa en vivo y un solo paso de
-        // historial al soltar el deslizador.
-        let i = self.lienzo.doc.active;
-        let mut props = LayerProps::of(&self.lienzo.doc.layers[i]);
-        let antes = props.clone();
-        ui.horizontal(|ui| {
-            ui.label(t::CAPA_OPACIDAD);
-            let r = porcentaje(ui, &mut props.opacity);
-            if r.changed() {
-                if self.props_pendientes.is_none() {
-                    self.props_pendientes = Some((i, antes.clone()));
-                }
-                self.lienzo.props_en_vivo(i, &props);
-            }
-            if !r.dragged()
-                && !r.has_focus()
-                && let Some((j, a)) = self.props_pendientes.take()
-            {
-                self.lienzo.registrar_props(j, a);
-            }
-        });
+    fn opciones_transformacion(&mut self, ui: &mut egui::Ui) {
+        ui.weak("Arrastra las asas · Fuera de la caja: girar (Mayús: de 15° en 15°) · Alt: desde el centro");
         ui.separator();
+        if ui
+            .add(
+                egui::Button::new(format!("{} Aplicar", ic::CHECK))
+                    .fill(tema::ACENTO.gamma_multiply(0.5)),
+            )
+            .on_hover_text("Intro")
+            .clicked()
+        {
+            self.lienzo.aplicar_transformacion();
+        }
+        if ui
+            .button(format!("{} Cancelar", ic::X))
+            .on_hover_text("Esc")
+            .clicked()
+        {
+            self.lienzo.cancelar_transformacion();
+        }
+    }
 
-        // Lista de capas, de arriba abajo.
-        let mut activar = None;
-        let mut visibilidad = None;
-        for (i, capa) in self.lienzo.doc.layers.iter().enumerate().rev() {
-            ui.horizontal(|ui| {
-                let mut v = capa.visible;
-                if ui
-                    .checkbox(&mut v, "")
-                    .on_hover_text(t::CAPA_VISIBLE)
-                    .changed()
-                {
-                    visibilidad = Some((i, v));
-                }
-                let texto = if capa.opacity < 0.999 {
-                    format!("{}  ({:.0} %)", capa.name, capa.opacity * 100.0)
-                } else {
-                    capa.name.clone()
-                };
-                let b = egui::Button::selectable(i == self.lienzo.doc.active, texto)
-                    .min_size(egui::vec2(ui.available_width(), 24.0));
-                if ui.add(b).clicked() {
-                    activar = Some(i);
+    fn opciones_op(&mut self, ui: &mut egui::Ui) {
+        for op in [
+            MaskOp::Replace,
+            MaskOp::Add,
+            MaskOp::Subtract,
+            MaskOp::Intersect,
+        ] {
+            ui.selectable_value(&mut self.herramientas.sel_op, op, hr::icono_op(op))
+                .on_hover_text(hr::nombre_op(op));
+        }
+        ui.separator();
+    }
+
+    fn opciones_region(&mut self, ui: &mut egui::Ui, relleno: bool) {
+        let h = &mut self.herramientas;
+        ui.label("Tolerancia");
+        let mut tol = h.tolerancia * 100.0;
+        if ui
+            .add(
+                egui::Slider::new(&mut tol, 0.0..=100.0)
+                    .max_decimals(0)
+                    .suffix(" %"),
+            )
+            .changed()
+        {
+            h.tolerancia = tol / 100.0;
+        }
+        ui.checkbox(&mut h.contiguo, "Contiguo");
+        egui::ComboBox::from_id_salt("muestra")
+            .selected_text(h.muestra.nombre())
+            .show_ui(ui, |ui| {
+                for m in Muestra::TODAS {
+                    ui.selectable_value(&mut h.muestra, m, m.nombre());
                 }
             });
-        }
-        if let Some(i) = activar {
-            self.lienzo.activar_capa(i);
-        }
-        if let Some((i, v)) = visibilidad {
-            let antes = LayerProps::of(&self.lienzo.doc.layers[i]);
-            let mut p = antes.clone();
-            p.visible = v;
-            self.lienzo.props_en_vivo(i, &p);
-            self.lienzo.registrar_props(i, antes);
+        if relleno {
+            ui.label("Expandir");
+            ui.add(
+                egui::DragValue::new(&mut h.expandir)
+                    .range(0..=20)
+                    .suffix(" px"),
+            )
+            .on_hover_text("Agranda el relleno para que quede bajo la línea de tinta");
         }
     }
 
-    fn panel_historial(&mut self, ui: &mut egui::Ui) {
-        let (hechos, deshechos) = self.lienzo.historial.names();
-        if hechos.is_empty() && deshechos.is_empty() {
-            ui.weak(t::HIS_VACIO);
+    fn opciones_pincel(&mut self, ui: &mut egui::Ui, h: Herramienta) {
+        let id = self.herramientas.id_de(h).unwrap_or_default().to_string();
+        let nombre = self
+            .herramientas
+            .biblioteca
+            .buscar(&id)
+            .map(|p| p.nombre.clone())
+            .unwrap_or_default();
+        let modificado = self.herramientas.modificado(&id);
+        let r = ui.add(egui::Button::new(format!(
+            "{} {nombre}{}",
+            ic::PAINT_BRUSH,
+            if modificado { " *" } else { "" }
+        )));
+        if r.clicked() {
+            self.editor_pincel = !self.editor_pincel;
+        }
+        r.on_hover_text(format!(
+            "Ajustes del pincel ({})",
+            self.atajos.texto(Comando::EditorPincel)
+        ));
+        let Some(a) = self.herramientas.ajustes_mut(h) else {
             return;
+        };
+        ui.label(t::P_TAMANO);
+        ui.add(
+            egui::Slider::new(
+                &mut a.size,
+                inkora_brush::BrushSettings::SIZE_MIN..=inkora_brush::BrushSettings::SIZE_MAX,
+            )
+            .logarithmic(true)
+            .max_decimals(1)
+            .suffix(" px"),
+        );
+        ui.label(t::P_OPACIDAD);
+        porcentaje(ui, &mut a.opacity);
+        ui.label(t::P_FLUJO);
+        porcentaje(ui, &mut a.flow);
+        if a.punta.is_empty() {
+            ui.label(t::P_DUREZA);
+            porcentaje(ui, &mut a.hardness);
         }
-        for n in hechos.iter().rev().take(30) {
-            ui.label(*n);
-        }
-        for n in deshechos.iter().take(30) {
-            ui.weak(*n);
+        ui.label(t::P_SUAVIZADO);
+        porcentaje(ui, &mut a.smoothing);
+        ui.separator();
+        ui.toggle_value(
+            &mut a.size_pressure,
+            format!("{} {}", ic::PEN_NIB, t::P_PRESION_TAMANO),
+        )
+        .on_hover_text("Presión → tamaño");
+        ui.toggle_value(&mut a.opacity_pressure, t::P_PRESION_OPACIDAD)
+            .on_hover_text("Presión → opacidad");
+        if modificado
+            && ui
+                .button(ic::ARROW_COUNTER_CLOCKWISE)
+                .on_hover_text("Volver a los ajustes guardados del pincel")
+                .clicked()
+        {
+            self.herramientas.restablecer(&id);
         }
     }
 
-    // ----- Barra de estado ----------------------------------------------------
+    // ----- Barra de estado ------------------------------------------------------------
 
     fn barra_estado(&mut self, ui: &mut egui::Ui) {
         let (_, privada) = self.stats.memoria();
         egui::Panel::bottom("estado").show(ui, |ui| {
             ui.horizontal(|ui| {
-                let v = &self.lienzo.vista;
-                ui.label(format!("{} {:.1} %", t::E_ZOOM, v.zoom * 100.0));
-                ui.separator();
-                let mut giro = format!("{} {:.0}°", t::E_GIRO, v.grados());
-                if v.espejo {
-                    giro.push_str(&format!(" · {}", t::E_ESPEJO));
+                ui.spacing_mut().item_spacing.x = 10.0;
+                let v = self.lienzo.vista;
+                ui.label(format!("{} {:.1} %", ic::MAGNIFYING_GLASS, v.zoom * 100.0));
+                if v.grados().abs() > 0.05 || v.espejo {
+                    let mut giro = format!("{} {:.0}°", ic::COMPASS, v.grados());
+                    if v.espejo {
+                        giro.push_str(&format!(" · {}", t::E_ESPEJO));
+                    }
+                    ui.label(giro);
                 }
-                ui.label(giro);
                 ui.separator();
                 let d = &self.lienzo.doc;
-                ui.label(format!("{} {} × {} px", t::E_DOCUMENTO, d.width, d.height));
-                ui.separator();
-                ui.label(format!(
-                    "{} {:.0} MB · {} {:.0} MB",
-                    t::E_MEMORIA,
-                    sistema::mb(privada),
-                    t::E_HISTORIAL,
-                    self.lienzo.historial.bytes() as f64 / (1024.0 * 1024.0)
-                ));
+                ui.label(format!("{} × {} px · {:.0} ppp", d.width, d.height, d.dpi));
+                if let Some(c) = self.cursor {
+                    let p = self
+                        .lienzo
+                        .vista
+                        .pantalla_a_doc((c.0 - self.origen.0, c.1 - self.origen.1));
+                    if p.0 >= 0.0 && p.1 >= 0.0 && p.0 < d.width as f64 && p.1 < d.height as f64 {
+                        ui.separator();
+                        ui.label(format!(
+                            "{} {:.0}, {:.0}",
+                            ic::CROSSHAIR,
+                            p.0.floor(),
+                            p.1.floor()
+                        ));
+                    }
+                }
+                if let Some(s) = &d.selection {
+                    let b = s.bounds();
+                    ui.separator();
+                    ui.label(format!("{} {} × {}", ic::SELECTION, b.width(), b.height()));
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(
+                        RichText::new(format!(
+                            "{} {:.0} MB · {} {:.0} MB",
+                            t::E_MEMORIA,
+                            sistema::mb(privada),
+                            t::E_HISTORIAL,
+                            self.lienzo.historial.bytes() as f64 / (1024.0 * 1024.0)
+                        ))
+                        .color(tema::tenue(ui)),
+                    );
+                });
             });
         });
     }
 
-    // ----- Lienzo ---------------------------------------------------------------
+    // ----- Lienzo ------------------------------------------------------------------------
 
     fn lienzo_ui(&mut self, ui: &mut egui::Ui) {
         let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::hover());
@@ -493,7 +805,219 @@ impl Activa {
             PintarLienzo(self.lienzo.dibujo(8.0 * ppp)),
         ));
 
-        // Cursor del pincel.
+        let painter = ui.painter_at(rect);
+        // Documento → puntos de egui.
+        let origen = egui::pos2(x0 / ppp, y0 / ppp);
+        let vista = self.lienzo.vista;
+        let a_pant = move |p: (f64, f64)| {
+            let v = vista.doc_a_pantalla(p);
+            origen + egui::vec2((v.0 / ppp as f64) as f32, (v.1 / ppp as f64) as f32)
+        };
+
+        self.hormigas(&painter, &a_pant, ui.ctx());
+        self.guias_gesto(&painter, &a_pant);
+        self.guias_transformacion(&painter, &a_pant);
+        self.aviso(&painter, rect, ui.ctx());
+        self.cursor_pincel(ui, &painter, rect, &resp, ppp, &a_pant);
+    }
+
+    /// Borde de la selección: «hormigas» blancas y negras que avanzan.
+    fn hormigas(
+        &self,
+        p: &egui::Painter,
+        a_pant: &impl Fn((f64, f64)) -> Pos2,
+        ctx: &egui::Context,
+    ) {
+        let segs = &self.lienzo.contorno;
+        if segs.is_empty() {
+            return;
+        }
+        let t = ctx.input(|i| i.time);
+        let paso = 4.0f32;
+        let fase = ((t * 8.0) as f32) % (paso * 2.0);
+        let negro = Stroke::new(1.0, Color32::BLACK);
+        let blanco = Stroke::new(1.0, Color32::WHITE);
+        let visible = p.clip_rect().expand(2.0);
+        for s in segs {
+            let a = a_pant((s[0].0 as f64, s[0].1 as f64));
+            let b = a_pant((s[1].0 as f64, s[1].1 as f64));
+            if !visible.intersects(egui::Rect::from_two_pos(a, b)) {
+                continue;
+            }
+            p.line_segment([a, b], negro);
+            // Trozos blancos a lo largo del segmento, en fase con la posición.
+            let d = b - a;
+            let largo = d.length();
+            if largo < 0.5 {
+                continue;
+            }
+            let dir = d / largo;
+            let base = (a.x + a.y + fase) % (paso * 2.0);
+            let mut x = -base;
+            while x < largo {
+                let i0 = x.max(0.0);
+                let i1 = (x + paso).min(largo);
+                if i1 > i0 {
+                    p.line_segment([a + dir * i0, a + dir * i1], blanco);
+                }
+                x += paso * 2.0;
+            }
+        }
+        ctx.request_repaint_after(Duration::from_millis(120));
+    }
+
+    fn guias_gesto(&self, p: &egui::Painter, a_pant: &impl Fn((f64, f64)) -> Pos2) {
+        let fina = |c| Stroke::new(1.0, c);
+        let doble = |pts: Vec<Pos2>, cerrar: bool| {
+            let mut v = pts;
+            if cerrar && let Some(&f) = v.first() {
+                v.push(f);
+            }
+            p.add(egui::Shape::line(v.clone(), fina(Color32::BLACK)));
+            p.add(egui::Shape::dashed_line(&v, fina(Color32::WHITE), 4.0, 4.0));
+        };
+        match &self.gesto {
+            Some(Gesto::Marco { inicio, fin, .. }) => {
+                let (x0, x1) = (inicio.0.min(fin.0), inicio.0.max(fin.0));
+                let (y0, y1) = (inicio.1.min(fin.1), inicio.1.max(fin.1));
+                let pts: Vec<Pos2> = match self.herramientas.marco {
+                    FormaMarco::Rectangulo => [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+                        .into_iter()
+                        .map(a_pant)
+                        .collect(),
+                    FormaMarco::Elipse => {
+                        let (cx, cy, rx, ry) = (
+                            (x0 + x1) / 2.0,
+                            (y0 + y1) / 2.0,
+                            (x1 - x0) / 2.0,
+                            (y1 - y0) / 2.0,
+                        );
+                        (0..64)
+                            .map(|k| {
+                                let a = k as f64 / 64.0 * std::f64::consts::TAU;
+                                a_pant((cx + rx * a.cos(), cy + ry * a.sin()))
+                            })
+                            .collect()
+                    }
+                };
+                doble(pts, true);
+            }
+            Some(Gesto::Lazo { puntos, .. }) => {
+                let pts: Vec<Pos2> = puntos
+                    .iter()
+                    .map(|q| a_pant((q.0 as f64, q.1 as f64)))
+                    .collect();
+                if pts.len() > 1 {
+                    doble(pts, false);
+                }
+            }
+            Some(Gesto::Degradado { inicio, fin }) => {
+                let (a, b) = (a_pant(*inicio), a_pant(*fin));
+                p.line_segment([a, b], Stroke::new(3.0, Color32::from_black_alpha(140)));
+                p.line_segment([a, b], Stroke::new(1.0, Color32::WHITE));
+                for q in [a, b] {
+                    p.circle_filled(q, 4.0, Color32::WHITE);
+                    p.circle_stroke(q, 4.0, fina(Color32::BLACK));
+                }
+            }
+            _ => {}
+        }
+        if !self.poligono.is_empty() {
+            let mut pts: Vec<Pos2> = self
+                .poligono
+                .iter()
+                .map(|q| a_pant((q.0 as f64, q.1 as f64)))
+                .collect();
+            if let Some(c) = self.cursor {
+                let ppp = p.ctx().pixels_per_point();
+                pts.push(egui::pos2(
+                    (c.0 / ppp as f64) as f32,
+                    (c.1 / ppp as f64) as f32,
+                ));
+            }
+            doble(pts, false);
+            if let Some(&q) = self.poligono.first() {
+                p.circle_stroke(a_pant((q.0 as f64, q.1 as f64)), 5.0, fina(tema::ACENTO));
+            }
+        }
+    }
+
+    fn guias_transformacion(&self, p: &egui::Painter, a_pant: &impl Fn((f64, f64)) -> Pos2) {
+        let Some(tr) = &self.lienzo.transformacion else {
+            return;
+        };
+        let o = tr.origen;
+        let m = tr.m;
+        let (x0, y0, x1, y1) = (o.x0 as f64, o.y0 as f64, o.x1 as f64, o.y1 as f64);
+        let q = |x: f64, y: f64| a_pant(m.aplicar((x, y)));
+        let esquinas = [q(x0, y0), q(x1, y0), q(x1, y1), q(x0, y1)];
+        let mut caja = esquinas.to_vec();
+        caja.push(esquinas[0]);
+        p.add(egui::Shape::line(
+            caja.clone(),
+            Stroke::new(3.0, Color32::from_black_alpha(120)),
+        ));
+        p.add(egui::Shape::line(caja, Stroke::new(1.0, tema::ACENTO)));
+        if tr.solo_mover {
+            return;
+        }
+        let xm = (x0 + x1) / 2.0;
+        let ym = (y0 + y1) / 2.0;
+        for h in [
+            q(x0, y0),
+            q(xm, y0),
+            q(x1, y0),
+            q(x1, ym),
+            q(x1, y1),
+            q(xm, y1),
+            q(x0, y1),
+            q(x0, ym),
+        ] {
+            let r = egui::Rect::from_center_size(h, egui::vec2(8.0, 8.0));
+            p.rect_filled(r, 1.0, Color32::WHITE);
+            p.rect_stroke(r, 1.0, (1.0, Color32::BLACK), egui::StrokeKind::Inside);
+        }
+        let c = q(xm, ym);
+        p.circle_stroke(c, 4.0, Stroke::new(1.0, tema::ACENTO));
+    }
+
+    /// Mensaje breve sobre el lienzo («capa bloqueada», «copiado»…).
+    fn aviso(&mut self, p: &egui::Painter, rect: egui::Rect, ctx: &egui::Context) {
+        let Some((texto, inicio)) = &self.lienzo.aviso else {
+            return;
+        };
+        let dur = 2.6;
+        let t = inicio.elapsed().as_secs_f32();
+        if t > dur {
+            self.lienzo.aviso = None;
+            return;
+        }
+        let alfa = ((dur - t) / 0.4).clamp(0.0, 1.0);
+        let galeria = p.layout_no_wrap(
+            texto.clone(),
+            egui::FontId::proportional(14.0),
+            Color32::WHITE.gamma_multiply(alfa),
+        );
+        let tam = galeria.size() + egui::vec2(28.0, 16.0);
+        let caja = egui::Rect::from_center_size(
+            egui::pos2(rect.center().x, rect.max.y - 40.0 - tam.y / 2.0),
+            tam,
+        );
+        p.rect_filled(caja, 8.0, Color32::from_black_alpha((200.0 * alfa) as u8));
+        p.galley(caja.min + egui::vec2(14.0, 8.0), galeria, Color32::WHITE);
+        ctx.request_repaint_after(Duration::from_millis(50));
+    }
+
+    fn cursor_pincel(
+        &mut self,
+        ui: &egui::Ui,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        resp: &egui::Response,
+        ppp: f32,
+        a_pant: &impl Fn((f64, f64)) -> Pos2,
+    ) {
+        let _ = a_pant;
         let Some(c) = self.cursor else {
             return;
         };
@@ -503,197 +1027,88 @@ impl Activa {
             return;
         }
         let h = self.herramientas.activa;
-        let pintura = self.herramientas.ajustes(h).filter(|_| !self.espacio);
+        let alt = self.mods.alt_key();
+        let pinta = h.pinta() && !self.espacio && !(alt && self.gesto.is_none());
         let icono = match (&self.gesto, h) {
             (Some(Gesto::Desplazar(_)), _) => egui::CursorIcon::Grabbing,
             _ if self.espacio => egui::CursorIcon::Grab,
             (_, Herramienta::Mano) => egui::CursorIcon::Grab,
             (_, Herramienta::Lupa) => egui::CursorIcon::ZoomIn,
             (_, Herramienta::GirarVista) => egui::CursorIcon::AllScroll,
-            (_, Herramienta::Cuentagotas) => egui::CursorIcon::Crosshair,
+            (_, Herramienta::Mover) => egui::CursorIcon::Move,
+            (
+                _,
+                Herramienta::Marco
+                | Herramienta::Lazo
+                | Herramienta::Varita
+                | Herramienta::Degradado,
+            ) => egui::CursorIcon::Crosshair,
+            (_, Herramienta::Cuentagotas | Herramienta::Relleno) => egui::CursorIcon::Crosshair,
+            _ if alt => egui::CursorIcon::Crosshair,
             _ => egui::CursorIcon::None,
         };
-        if resp.hovered() {
+        if resp.hovered() || self.captura == Captura::Lienzo {
             ui.ctx().set_cursor_icon(icono);
         }
-        if let Some(a) = pintura {
-            let painter = ui.painter_at(rect);
-            let r = (a.size as f64 * self.lienzo.vista.zoom / 2.0 / ppp as f64) as f32;
-            if r >= 3.0 {
+        if !pinta {
+            return;
+        }
+        let pintando = matches!(self.gesto, Some(Gesto::Pintar { .. }));
+        let Some(a) = self.herramientas.ajustes(h) else {
+            return;
+        };
+        let estilo = self.prefs.cursor;
+        let contorno = matches!(estilo, EstiloCursor::Contorno | EstiloCursor::ContornoCruz)
+            && (!pintando || self.prefs.cursor_al_pintar);
+        let r = (a.size as f64 * self.lienzo.vista.zoom / 2.0 / ppp as f64) as f32;
+        if contorno && r >= 2.0 {
+            if a.redondez < 0.98 {
+                // Punta aplanada: elipse girada.
+                let ang = a.angulo.to_radians() + self.lienzo.vista.rotacion as f32;
+                let pts: Vec<Pos2> = (0..48)
+                    .map(|k| {
+                        let t = k as f32 / 48.0 * std::f32::consts::TAU;
+                        let (x, y) = (t.cos() * r, t.sin() * r * a.redondez);
+                        pos + egui::vec2(
+                            x * ang.cos() - y * ang.sin(),
+                            x * ang.sin() + y * ang.cos(),
+                        )
+                    })
+                    .collect();
+                painter.add(egui::Shape::closed_line(
+                    pts.clone(),
+                    (1.5, Color32::from_black_alpha(160)),
+                ));
+                painter.add(egui::Shape::closed_line(
+                    pts,
+                    (0.75, Color32::from_white_alpha(220)),
+                ));
+            } else {
                 painter.circle_stroke(pos, r, (1.5, Color32::from_black_alpha(160)));
                 painter.circle_stroke(pos, r, (0.75, Color32::from_white_alpha(220)));
             }
-            if r < 8.0 {
-                let l = 5.0;
-                for (a, b) in [
-                    (egui::vec2(-l, 0.0), egui::vec2(l, 0.0)),
-                    (egui::vec2(0.0, -l), egui::vec2(0.0, l)),
-                ] {
-                    painter.line_segment([pos + a, pos + b], (2.0, Color32::from_black_alpha(160)));
-                    painter.line_segment([pos + a, pos + b], (1.0, Color32::WHITE));
-                }
+        }
+        let cruz = matches!(estilo, EstiloCursor::Cruz | EstiloCursor::ContornoCruz)
+            || (contorno && r < 6.0);
+        if cruz {
+            let l = 6.0;
+            for (a, b) in [
+                (egui::vec2(-l, 0.0), egui::vec2(l, 0.0)),
+                (egui::vec2(0.0, -l), egui::vec2(0.0, l)),
+            ] {
+                painter.line_segment([pos + a, pos + b], (2.5, Color32::from_black_alpha(160)));
+                painter.line_segment([pos + a, pos + b], (1.0, Color32::WHITE));
             }
         }
-    }
-
-    // ----- Diálogos ---------------------------------------------------------------
-
-    fn dialogos(&mut self, ctx: &egui::Context) {
-        if let Some(mut n) = self.nuevo.take() {
-            let mut abierto = true;
-            let mut crear = false;
-            let mut cancelar = false;
-            egui::Window::new(t::N_TITULO)
-                .collapsible(false)
-                .resizable(false)
-                .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-                .open(&mut abierto)
-                .show(ctx, |ui| {
-                    ui.label(t::N_PREAJUSTES);
-                    for &(nombre, w, h) in PREAJUSTES {
-                        if ui
-                            .selectable_label(n.ancho == w && n.alto == h, nombre)
-                            .clicked()
-                        {
-                            n.ancho = w;
-                            n.alto = h;
-                        }
-                    }
-                    ui.separator();
-                    let max = crate::gfx::TEXTURA_MAX;
-                    egui::Grid::new("tam_nuevo").show(ui, |ui| {
-                        ui.label(t::N_ANCHO);
-                        ui.add(
-                            egui::DragValue::new(&mut n.ancho)
-                                .range(1..=max)
-                                .suffix(t::N_PX),
-                        );
-                        ui.end_row();
-                        ui.label(t::N_ALTO);
-                        ui.add(
-                            egui::DragValue::new(&mut n.alto)
-                                .range(1..=max)
-                                .suffix(t::N_PX),
-                        );
-                        ui.end_row();
-                        ui.label(t::N_FONDO);
-                        ui.horizontal(|ui| {
-                            ui.radio_value(&mut n.transparente, false, t::N_BLANCO);
-                            ui.radio_value(&mut n.transparente, true, t::N_TRANSPARENTE);
-                        });
-                        ui.end_row();
-                    });
-                    if self.lienzo.modificado {
-                        ui.colored_label(Color32::from_rgb(230, 180, 90), t::N_AVISO_CAMBIOS);
-                    }
-                    ui.horizontal(|ui| {
-                        crear = ui.button(t::N_CREAR).clicked();
-                        cancelar = ui.button(t::N_CANCELAR).clicked();
-                    });
-                });
-            if crear {
-                let papel = if n.transparente {
-                    Color::TRANSPARENT
-                } else {
-                    Color::WHITE
-                };
-                self.lienzo = Lienzo::nuevo(n.ancho.max(1), n.alto.max(1), papel);
-                self.gesto = None;
-                self.auto.descartar();
-                self.auto.reiniciar(0);
-            } else if abierto && !cancelar {
-                self.nuevo = Some(n);
-            }
-        }
-
-        if !self.recuperables.is_empty() {
-            let mut recuperar = None;
-            let mut descartar = None;
-            let mut todo = false;
-            egui::Window::new(t::R_TITULO)
-                .collapsible(false)
-                .resizable(false)
-                .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-                .show(ctx, |ui| {
-                    ui.label(t::R_DESCRIPCION);
-                    ui.add_space(6.0);
-                    egui::Grid::new("recuperables")
-                        .striped(true)
-                        .show(ui, |ui| {
-                            for (i, r) in self.recuperables.iter().enumerate() {
-                                let hace = r
-                                    .modificado
-                                    .elapsed()
-                                    .map(|d| d.as_secs() / 60)
-                                    .unwrap_or(0);
-                                ui.label(format!("{} × {} px · hace {hace} min", r.ancho, r.alto));
-                                if ui.button(t::R_RECUPERAR).clicked() {
-                                    recuperar = Some(i);
-                                }
-                                if ui.button(t::R_DESCARTAR).clicked() {
-                                    descartar = Some(i);
-                                }
-                                ui.end_row();
-                            }
-                        });
-                    ui.add_space(6.0);
-                    todo = ui.button(t::R_DESCARTAR_TODO).clicked();
-                });
-            if let Some(i) = recuperar {
-                let r = self.recuperables.remove(i);
-                self.abrir(&r.ruta, true);
-            } else if let Some(i) = descartar {
-                let r = self.recuperables.remove(i);
-                inkora_io::borrar_recuperacion(&r.ruta);
-            } else if todo {
-                for r in self.recuperables.drain(..) {
-                    inkora_io::borrar_recuperacion(&r.ruta);
-                }
-            }
-        }
-
-        if self.ver_atajos {
-            egui::Window::new(t::M_ATAJOS)
-                .collapsible(false)
-                .resizable(false)
-                .open(&mut self.ver_atajos)
-                .show(ctx, |ui| {
-                    egui::Grid::new("atajos").striped(true).show(ui, |ui| {
-                        for (k, d) in t::ATAJOS {
-                            ui.label(RichText::new(*k).monospace());
-                            ui.label(*d);
-                            ui.end_row();
-                        }
-                    });
-                });
-        }
-
-        if self.ver_acerca {
-            egui::Window::new(t::M_ACERCA)
-                .collapsible(false)
-                .resizable(false)
-                .open(&mut self.ver_acerca)
-                .show(ctx, |ui| {
-                    ui.heading(t::NOMBRE_APP);
-                    ui.label(format!("{} {}", t::VERSION, env!("CARGO_PKG_VERSION")));
-                    ui.label(t::LEMA);
-                });
-        }
-    }
-
-    pub(crate) fn abrir_nuevo(&mut self) {
-        if self.nuevo.is_none() {
-            self.nuevo = Some(DialogoNuevo {
-                ancho: self.lienzo.doc.width,
-                alto: self.lienzo.doc.height,
-                transparente: self.lienzo.doc.background.a < 0.01,
-            });
+        if estilo == EstiloCursor::Punto {
+            painter.circle_filled(pos, 2.5, Color32::BLACK);
+            painter.circle_filled(pos, 1.5, Color32::WHITE);
         }
     }
 }
 
 /// Deslizador 0..=1 mostrado como porcentaje.
-fn porcentaje(ui: &mut egui::Ui, v: &mut f32) -> egui::Response {
+pub fn porcentaje(ui: &mut egui::Ui, v: &mut f32) -> egui::Response {
     let mut p = *v * 100.0;
     let r = ui.add(
         egui::Slider::new(&mut p, 0.0..=100.0)

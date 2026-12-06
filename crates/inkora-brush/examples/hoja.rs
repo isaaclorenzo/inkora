@@ -5,7 +5,9 @@ use inkora_brush::{Biblioteca, Resuelto, vista_previa};
 use inkora_core::Color;
 
 fn main() {
-    let salida = std::env::args().nth(1).unwrap_or_else(|| "pinceles.png".into());
+    let salida = std::env::args()
+        .nth(1)
+        .unwrap_or_else(|| "pinceles.png".into());
     let b = Biblioteca::integrada();
     let (cw, ch) = (240u32, 70u32);
     let cols = 4u32;

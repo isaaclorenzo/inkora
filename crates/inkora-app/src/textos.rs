@@ -203,3 +203,82 @@ pub const R_DESCRIPCION: &str =
 pub const R_RECUPERAR: &str = "Recuperar";
 pub const R_DESCARTAR: &str = "Descartar";
 pub const R_DESCARTAR_TODO: &str = "Descartar todo";
+
+// Avisos breves
+pub const AV_CARPETA: &str = "Selecciona una capa: en una carpeta no se puede pintar.";
+pub const AV_BLOQUEADA: &str = "La capa está bloqueada.";
+pub const AV_OCULTA: &str = "La capa está oculta: muéstrala para pintar en ella.";
+pub const AV_ULTIMA_CAPA: &str = "El documento necesita al menos una capa.";
+pub const AV_FUSIONAR: &str = "No hay una capa debajo con la que combinar.";
+pub const AV_SIN_SELECCION: &str = "No hay ninguna selección.";
+pub const AV_NADA_QUE_TRANSFORMAR: &str = "No hay nada que transformar en esta capa.";
+pub const AV_PORTAPAPELES_VACIO: &str = "El portapapeles no contiene una imagen.";
+pub const AV_COPIADO: &str = "Copiado al portapapeles.";
+pub const AV_PINCELES_IMPORTADOS: &str = "Pinceles importados";
+pub const AV_GUARDADO: &str = "Guardado";
+
+pub const CARPETA: &str = "Carpeta";
+pub const FONDO: &str = "Fondo";
+pub const FUSIONADA: &str = "Combinada";
+pub const REFERENCIA: &str = "Referencia";
+
+// Más pasos del historial
+pub const HIS_NUEVA_CARPETA: &str = "Nueva carpeta";
+pub const HIS_AGRUPAR: &str = "Agrupar capas";
+pub const HIS_DESAGRUPAR: &str = "Deshacer carpeta";
+pub const HIS_FUSION: &str = "Modo de fusión";
+pub const HIS_PROPIEDADES: &str = "Propiedades de capa";
+pub const HIS_ACOPLAR: &str = "Acoplar imagen";
+pub const HIS_FUSIONAR_VISIBLES: &str = "Combinar visibles";
+pub const HIS_SELECCION: &str = "Selección";
+pub const HIS_DESELECCIONAR: &str = "Deseleccionar";
+pub const HIS_RELLENAR: &str = "Rellenar";
+pub const HIS_BORRAR_CONTENIDO: &str = "Borrar";
+pub const HIS_DEGRADADO: &str = "Degradado";
+pub const HIS_TRANSFORMAR: &str = "Transformar";
+pub const HIS_MOVER: &str = "Mover";
+pub const HIS_TAMANO_IMAGEN: &str = "Tamaño de imagen";
+pub const HIS_TAMANO_LIENZO: &str = "Tamaño del lienzo";
+pub const HIS_RECORTAR: &str = "Recortar";
+pub const HIS_GIRAR_LIENZO: &str = "Girar lienzo";
+pub const HIS_VOLTEAR_LIENZO: &str = "Voltear lienzo";
+pub const HIS_VOLTEAR_CAPA: &str = "Voltear capa";
+pub const HIS_PEGAR: &str = "Pegar";
+pub const HIS_CORTAR: &str = "Cortar";
+pub const PEGADO: &str = "Pegado";
+
+pub const E_FORMATO: &str = "Inkora no reconoce este tipo de archivo";
+pub const E_PINCELES: &str = "No se pudieron importar algunos pinceles";
+pub const F_PINCELES: &str = "Pinceles (Photoshop, Krita, Clip Studio, GIMP)";
+pub const F_TODOS: &str = "Todos los archivos";
+pub const CAT_IMPORTADOS: &str = "Importados";
+pub const AV_EXPORTANDO: &str = "Exportando…";
+pub const AV_NADA_QUE_COPIAR: &str = "No hay nada que copiar.";
+pub const AV_PINCEL_GUARDADO: &str = "Pincel guardado.";
+pub const CREDITOS: &str = "Iconos: Phosphor Icons (licencia MIT).\n\
+Pinceles y texturas generados por Inkora; importa los tuyos desde Archivo → Importar pinceles.";
+
+/// Gestos del ratón y del lápiz (no se pueden cambiar).
+pub const GESTOS: &[(&str, &str)] = &[
+    (
+        "Espacio + arrastrar",
+        "Desplazar la vista (también botón central o botón del lápiz)",
+    ),
+    ("Ctrl + Espacio + arrastrar", "Zoom"),
+    ("Mayús + Espacio + arrastrar", "Girar la vista"),
+    ("Rueda", "Zoom hacia el cursor"),
+    ("Mayús + rueda", "Girar la vista"),
+    ("Alt + rueda", "Tamaño del pincel"),
+    ("Alt + clic", "Tomar un color con cualquier pincel"),
+    ("Mayús + clic", "Recta desde el último punto pintado"),
+    ("1 … 9, 0", "Opacidad del pincel del 10 al 100 %"),
+    (
+        "Mayús / Alt al seleccionar",
+        "Añadir / restar a la selección (las dos: intersecar)",
+    ),
+    ("Intro / Esc", "Aplicar / cancelar la transformación"),
+    (
+        "Arrastrar archivos",
+        "Imágenes como capa (con Alt, como referencia); .ink se abre; pinceles se instalan",
+    ),
+];

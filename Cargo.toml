@@ -28,7 +28,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphic
 pollster = "0.4"
 rusqlite = { version = "0.43", features = ["bundled"] }
 lz4_flex = "0.14"
-image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif", "tiff"] }
 rfd = { version = "0.18", default-features = false, features = ["common-controls-v6"] }
 glam = "0.34"
 bytemuck = { version = "1.25", features = ["derive"] }

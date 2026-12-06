@@ -67,6 +67,34 @@ impl TileGrid {
             .fold(IRect::EMPTY, |r, &c| r.union(&IRect::of_tile(c)))
     }
 
+    /// Caja exacta de los píxeles con alfa (vacía si no hay nada).
+    pub fn bounds_contenido(&self) -> IRect {
+        let mut r = IRect::EMPTY;
+        for (c, t) in &self.tiles {
+            let (ox, oy) = c.origin();
+            let (mut x0, mut y0, mut x1, mut y1) = (TILE, TILE, 0, 0);
+            for y in 0..TILE {
+                for x in 0..TILE {
+                    if t.px[(y * TILE + x) as usize][3] != 0 {
+                        x0 = x0.min(x);
+                        y0 = y0.min(y);
+                        x1 = x1.max(x + 1);
+                        y1 = y1.max(y + 1);
+                    }
+                }
+            }
+            if x1 > x0 {
+                r = r.union(&IRect::new(ox + x0, oy + y0, ox + x1, oy + y1));
+            }
+        }
+        r
+    }
+
+    /// Conserva solo los tiles para los que `f` devuelve `true`.
+    pub fn retain(&mut self, mut f: impl FnMut(TileCoord) -> bool) {
+        self.tiles.retain(|c, _| f(*c));
+    }
+
     /// Memoria aproximada de los píxeles (los tiles compartidos cuentan entero).
     pub fn bytes(&self) -> usize {
         self.tiles.len() * Tile::BYTES

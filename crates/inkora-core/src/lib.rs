@@ -18,13 +18,13 @@ pub mod tile;
 pub mod transform;
 pub mod vista;
 
-pub use color::Color;
 pub use blend::BlendMode;
+pub use color::Color;
 pub use document::{Document, Layer, LayerId, LayerKind, Reference};
 pub use grid::TileGrid;
 pub use history::{Affected, DocState, Edit, History, LayerProps, TileChange};
 pub use mask::{Mask, MaskOp};
-pub use transform::{Afin, Interpolacion};
 pub use rect::IRect;
 pub use tile::{TILE, TILE_PIXELS, Tile, TileCoord, TileRef};
+pub use transform::{Afin, Interpolacion};
 pub use vista::Vista;
