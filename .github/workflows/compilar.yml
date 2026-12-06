@@ -125,6 +125,27 @@ jobs:
           if (-not $vivo) { throw "Inkora se cerró al arrancar (código $($p.ExitCode))" }
           Stop-Process $p -Force
 
+      # Recorre todos los comandos (con sus diálogos) y todas las herramientas
+      # en la aplicación real, y falla si algo se rompe o se cuelga.
+      - name: Autoprueba de la interfaz
+        shell: pwsh
+        run: |
+          $env:APPDATA = "$env:RUNNER_TEMP\roaming-auto"
+          $env:LOCALAPPDATA = "$env:RUNNER_TEMP\local-auto"
+          $env:INKORA_AUTOPRUEBA = "1"
+          $p = Start-Process target/release/inkora.exe -PassThru
+          $null = $p.Handle
+          $termino = $p.WaitForExit(300000)
+          $log = "$env:LOCALAPPDATA\Inkora\inkora.log"
+          New-Item -ItemType Directory -Force capturas | Out-Null
+          if (Test-Path $log) {
+            Copy-Item $log capturas\autoprueba.log
+            Get-Content $log | Select-String "AUTOPRUEBA|ERROR|panic" | Select-Object -Last 30
+          }
+          if (-not $termino) { Stop-Process $p -Force; throw "La autoprueba no terminó en 5 minutos" }
+          if ($p.ExitCode -ne 0) { throw "La autoprueba falló (código $($p.ExitCode))" }
+          "Autoprueba: correcta"
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -135,7 +156,10 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
-      # Solo los crates del núcleo tienen pruebas; así no se compilan wgpu y
-      # egui otra vez en modo depuración.
       - name: Pruebas
         run: cargo test -p inkora-core -p inkora-brush -p inkora-io
+
+      # Las de la aplicación (sesiones aleatorias con deshacer, rehacer y
+      # guardado) en release: reutilizan wgpu y egui ya compilados.
+      - name: Pruebas de la aplicación
+        run: cargo test --release -p inkora-app
