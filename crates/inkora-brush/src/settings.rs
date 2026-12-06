@@ -36,6 +36,9 @@ pub enum ModoTextura {
     Multiplicar,
     /// Resta: grano marcado, como el lápiz sobre papel rugoso.
     Restar,
+    /// Trama (tono de manga): la cobertura decide el tamaño del punto, como
+    /// en una trama de imprenta. La fuerza es la densidad.
+    Umbral,
 }
 
 /// Cómo estabiliza el trazo.

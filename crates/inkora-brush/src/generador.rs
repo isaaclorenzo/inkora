@@ -179,6 +179,24 @@ pub fn puntas() -> Vec<(&'static str, Punta)> {
     let mut az = Azar::new(7);
     let lado = 128;
 
+    // Flores de shoujo: cinco y seis pétalos con el centro claro.
+    let flor = |petalos: f32, giro: f32| {
+        imagen(lado, move |u, w| {
+            let r = (u * u + w * w).sqrt();
+            let a = w.atan2(u) + giro;
+            let borde = 0.5 + 0.45 * (a * petalos * 0.5).cos().abs().powf(0.6);
+            let petalo = suave(borde, borde - 0.06, r);
+            let centro = suave(0.2, 0.14, r);
+            let linea =
+                suave(0.03, 0.0, ((a * petalos * 0.5).sin() * r).abs()) * suave(0.2, 0.5, r);
+            (petalo * (1.0 - centro * 0.55) - linea * 0.35).clamp(0.0, 1.0)
+        })
+    };
+    v.push((
+        "flor",
+        Punta::new("Flor", vec![flor(5.0, 0.0), flor(6.0, 0.4), flor(5.0, 1.1)]),
+    ));
+
     v.push((
         "grafito",
         Punta::new(
@@ -629,6 +647,125 @@ pub fn texturas() -> Vec<(&'static str, Textura)> {
                 (0.3 + grano * 0.45 + manchas * 0.3) * poros
             }),
         ),
+        // ── Tramas de manga (para el modo «Umbral»): el valor es la función
+        //    de punto de imprenta, así la densidad sale del umbral. ──
+        (
+            "tono-puntos",
+            tex("Trama de puntos", &|x, y| punto_trama(x, y, 8.0)),
+        ),
+        (
+            "tono-puntos-grueso",
+            tex("Trama de puntos gruesa", &|x, y| punto_trama(x, y, 16.0)),
+        ),
+        (
+            "tono-lineas",
+            tex("Trama de líneas horizontales", &|_, y| onda(y / 8.0)),
+        ),
+        (
+            "tono-diagonal",
+            tex("Trama de líneas diagonales", &|x, y| onda((x + y) / 8.0)),
+        ),
+        (
+            "tono-cruzado",
+            tex("Trama cruzada", &|x, y| {
+                onda((x + y) / 8.0).max(onda((x - y) / 8.0))
+            }),
+        ),
+        (
+            "tono-arena",
+            tex("Trama de arena", &|x, y| ruido(x, y, 256, 41)),
+        ),
+        (
+            "tono-ruido",
+            tex("Trama de ruido", &|x, y| {
+                ruido(x * 0.5, y * 0.5, 128, 43) * 0.6 + ruido(x, y, 256, 44) * 0.4
+            }),
+        ),
+        (
+            "tono-concentrico",
+            tex("Trama de círculos", &|x, y| {
+                // Anillos que se repiten cada 32 px (256 es múltiplo).
+                let (cx, cy) = (x.rem_euclid(32.0) - 16.0, y.rem_euclid(32.0) - 16.0);
+                onda((cx * cx + cy * cy).sqrt() / 4.0)
+            }),
+        ),
+        // ── Papeles y superficies ──
+        (
+            "washi",
+            tex("Papel de arroz (washi)", &|x, y| {
+                let fibras = fbm_xy(x, y, lado, 2, 48, 3, 51).max(fbm_xy(x, y, lado, 48, 2, 3, 52));
+                let base = fbm(x, y, lado, 16, 3, 53);
+                0.55 + base * 0.3 + suave(0.62, 0.8, fibras) * 0.45
+            }),
+        ),
+        (
+            "kraft",
+            tex("Papel kraft", &|x, y| {
+                let grano = fbm(x, y, lado, 128, 2, 54);
+                let fibra = fbm_xy(x, y, lado, 64, 4, 2, 55);
+                0.45 + grano * 0.35 + suave(0.55, 0.85, fibra) * 0.3
+            }),
+        ),
+        (
+            "acuarela-grano",
+            tex("Granulado de acuarela", &|x, y| {
+                let manchas = fbm(x, y, lado, 4, 4, 56);
+                let poros = fbm(x, y, lado, 64, 2, 57);
+                suave(0.25, 0.8, manchas * 0.7 + poros * 0.45)
+            }),
+        ),
+        (
+            "lino",
+            tex("Lino", &|x, y| {
+                let t = std::f32::consts::TAU / 4.0;
+                let a = (x * t).sin() * 0.5 + 0.5;
+                let b = (y * t).sin() * 0.5 + 0.5;
+                let irregular = fbm_xy(x, y, lado, 8, 64, 2, 58);
+                (a * b).sqrt() * 0.6 + irregular * 0.5
+            }),
+        ),
+        (
+            "vaquero",
+            tex("Tela vaquera", &|x, y| {
+                let sarga = onda((x * 2.0 + y) / 8.0);
+                sarga * 0.65 + fbm(x, y, lado, 128, 2, 59) * 0.4
+            }),
+        ),
+        (
+            "madera",
+            tex("Vetas de madera", &|x, y| {
+                let n = fbm_xy(x, y, lado, 2, 8, 3, 60);
+                let vetas = ((x / lado as f32 * 16.0 + n * 6.0) * std::f32::consts::TAU).sin();
+                0.35 + 0.45 * (vetas * 0.5 + 0.5) + fbm_xy(x, y, lado, 4, 64, 2, 61) * 0.3
+            }),
+        ),
+        (
+            "marmol",
+            tex("Mármol", &|x, y| {
+                let n = fbm(x, y, lado, 4, 5, 62);
+                let v = ((x + y) / lado as f32 * 4.0 + n * 5.0) * std::f32::consts::PI;
+                1.0 - suave(0.0, 0.25, v.sin().abs()) * 0.6
+            }),
+        ),
+        (
+            "pergamino",
+            tex("Pergamino", &|x, y| {
+                let manchas = fbm(x, y, lado, 4, 4, 63);
+                let grano = fbm(x, y, lado, 64, 2, 64);
+                0.5 + manchas * 0.45 + grano * 0.2
+            }),
+        ),
+        (
+            "malla",
+            tex("Malla hexagonal", &|x, y| {
+                // Panal: tres familias de líneas a 60° (aprox. con periodo
+                // 16 px para que repita sin costuras).
+                let a = onda(x / 16.0);
+                let b = onda((x * 0.5 + y * 0.875) / 16.0);
+                let c = onda((x * 0.5 - y * 0.875) / 16.0);
+                suave(0.7, 0.9, a.max(b).max(c))
+            }),
+        ),
         (
             "trama",
             // Líneas diagonales cada 8 px (256 es múltiplo: sin costuras). Al
@@ -639,6 +776,18 @@ pub fn texturas() -> Vec<(&'static str, Textura)> {
             }),
         ),
     ]
+}
+
+/// Función de punto de una trama de imprenta a 45°: 1 en el centro de
+/// cada punto, 0 en el hueco. `periodo` debe dividir 256.
+fn punto_trama(x: f32, y: f32, periodo: f32) -> f32 {
+    let t = std::f32::consts::TAU / periodo;
+    ((x + y) * t).cos() * 0.25 + ((x - y) * t).cos() * 0.25 + 0.5
+}
+
+/// Onda triangular con periodo 1: 1 en los enteros, 0 a medio camino.
+fn onda(t: f32) -> f32 {
+    2.0 * (t.rem_euclid(1.0) - 0.5).abs()
 }
 
 #[cfg(test)]

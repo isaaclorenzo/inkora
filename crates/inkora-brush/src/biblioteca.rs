@@ -11,7 +11,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::generador;
-use crate::settings::{BrushSettings, ModoAngulo, ModoPincel, ModoTextura};
+use crate::settings::{BrushSettings, ModoAngulo, ModoEstabilizador, ModoPincel, ModoTextura};
 use crate::tip::Recursos;
 
 /// Un pincel con nombre.
@@ -32,6 +32,7 @@ pub struct Pincel {
 pub const CATEGORIAS: &[&str] = &[
     "Lápiz",
     "Tinta",
+    "Manga",
     "Rotulador",
     "Pintura",
     "Acuarela",
@@ -261,6 +262,313 @@ pub fn integrados() -> Vec<Pincel> {
             size: 8.0,
             opacity: 0.8,
             ..grafito(8.0, 0.7)
+        },
+    ));
+
+    // ── Manga ──────────────────────────────────────────────────────────
+    // Las plumillas de los mangakas (G, Maru, Saji, Kabura), rotring para
+    // viñetas y fondos, rotulador pincel, tramas y efectos. Todas con
+    // entrada y salida afiladas como la tinta real.
+    let pluma = |tam: f32, min: f32, entra: f32, sale: f32| BrushSettings {
+        size: tam,
+        min_size: min,
+        hardness: 1.0,
+        spacing: 0.04,
+        smoothing: 0.45,
+        estab_velocidad: true,
+        entrada: entra,
+        salida: sale,
+        ..d()
+    };
+    let m = "Manga";
+    v.push(p(
+        "manga-pluma-g",
+        "Pluma G",
+        m,
+        pluma(7.0, 0.04, 14.0, 40.0),
+    ));
+    v.push(p(
+        "manga-pluma-g-firme",
+        "Pluma G firme",
+        m,
+        BrushSettings {
+            correccion: 0.35,
+            ..pluma(6.0, 0.3, 10.0, 28.0)
+        },
+    ));
+    v.push(p(
+        "manga-pluma-maru",
+        "Pluma Maru",
+        m,
+        pluma(3.0, 0.12, 8.0, 22.0),
+    ));
+    v.push(p(
+        "manga-pluma-saji",
+        "Pluma Saji (cuchara)",
+        m,
+        pluma(4.5, 0.4, 6.0, 16.0),
+    ));
+    v.push(p(
+        "manga-pluma-kabura",
+        "Pluma Kabura (escuela)",
+        m,
+        pluma(4.0, 0.65, 4.0, 8.0),
+    ));
+    v.push(p(
+        "manga-entintado-limpio",
+        "Entintado limpio",
+        m,
+        BrushSettings {
+            estabilizador: ModoEstabilizador::Cuerda,
+            smoothing: 0.35,
+            correccion: 0.5,
+            ..pluma(6.0, 0.08, 16.0, 40.0)
+        },
+    ));
+    v.push(p(
+        "manga-pelo",
+        "Mechones de pelo",
+        m,
+        BrushSettings {
+            estabilizador: ModoEstabilizador::Promedio,
+            smoothing: 0.4,
+            correccion: 0.3,
+            ..pluma(6.0, 0.02, 30.0, 90.0)
+        },
+    ));
+    v.push(p(
+        "manga-lineas-efecto",
+        "Líneas de efecto",
+        m,
+        BrushSettings {
+            estabilizador: ModoEstabilizador::Cuerda,
+            smoothing: 0.55,
+            correccion: 0.7,
+            size_pressure: false,
+            ..pluma(5.0, 1.0, 60.0, 160.0)
+        },
+    ));
+    v.push(p(
+        "manga-rotring-01",
+        "Rotring 0.1",
+        m,
+        BrushSettings {
+            size_pressure: false,
+            estabilizador: ModoEstabilizador::Cuerda,
+            smoothing: 0.3,
+            ..pluma(2.0, 1.0, 0.0, 0.0)
+        },
+    ));
+    v.push(p(
+        "manga-rotring-05",
+        "Rotring 0.5",
+        m,
+        BrushSettings {
+            size_pressure: false,
+            estabilizador: ModoEstabilizador::Cuerda,
+            smoothing: 0.3,
+            ..pluma(6.0, 1.0, 0.0, 0.0)
+        },
+    ));
+    v.push(p(
+        "manga-fude",
+        "Rotulador pincel (fude)",
+        m,
+        BrushSettings {
+            velocidad_tamano: 0.25,
+            hardness: 0.97,
+            ..pluma(16.0, 0.03, 20.0, 60.0)
+        },
+    ));
+    v.push(p(
+        "manga-kasure",
+        "Pincel seco (kasure)",
+        m,
+        BrushSettings {
+            punta: "pincel-seco".into(),
+            angulo_modo: ModoAngulo::Direccion,
+            spacing: 0.03,
+            ..pluma(22.0, 0.15, 20.0, 80.0)
+        },
+    ));
+    v.push(p(
+        "manga-relleno",
+        "Relleno negro (beta)",
+        m,
+        BrushSettings {
+            size: 60.0,
+            hardness: 1.0,
+            size_pressure: false,
+            smoothing: 0.0,
+            spacing: 0.06,
+            ..d()
+        },
+    ));
+    v.push(p(
+        "manga-corrector",
+        "Corrector afilado",
+        m,
+        BrushSettings {
+            modo: ModoPincel::Borrar,
+            ..pluma(8.0, 0.05, 20.0, 50.0)
+        },
+    ));
+    let trama = |tex: &str, densidad: f32, tam: f32, dureza: f32| BrushSettings {
+        size: tam,
+        hardness: dureza,
+        spacing: 0.06,
+        size_pressure: false,
+        smoothing: 0.15,
+        textura: tex.into(),
+        textura_fuerza: densidad,
+        textura_modo: ModoTextura::Umbral,
+        ..d()
+    };
+    v.push(p(
+        "manga-trama-20",
+        "Trama de puntos 20 %",
+        m,
+        trama("tono-puntos", 0.2, 90.0, 1.0),
+    ));
+    v.push(p(
+        "manga-trama-40",
+        "Trama de puntos 40 %",
+        m,
+        trama("tono-puntos", 0.4, 90.0, 1.0),
+    ));
+    v.push(p(
+        "manga-trama-60",
+        "Trama de puntos 60 %",
+        m,
+        trama("tono-puntos", 0.6, 90.0, 1.0),
+    ));
+    v.push(p(
+        "manga-trama-gruesa",
+        "Trama de puntos gruesa",
+        m,
+        trama("tono-puntos-grueso", 0.35, 120.0, 1.0),
+    ));
+    v.push(p(
+        "manga-trama-degradado",
+        "Trama degradada",
+        m,
+        BrushSettings {
+            spacing: 0.04,
+            ..trama("tono-puntos", 0.9, 220.0, 0.0)
+        },
+    ));
+    v.push(p(
+        "manga-trama-lineas",
+        "Trama de líneas",
+        m,
+        trama("tono-lineas", 0.3, 90.0, 1.0),
+    ));
+    v.push(p(
+        "manga-trama-diagonal",
+        "Trama diagonal",
+        m,
+        trama("tono-diagonal", 0.3, 90.0, 1.0),
+    ));
+    v.push(p(
+        "manga-trama-cruzada",
+        "Trama cruzada",
+        m,
+        trama("tono-cruzado", 0.35, 90.0, 1.0),
+    ));
+    v.push(p(
+        "manga-trama-arena",
+        "Trama de arena",
+        m,
+        BrushSettings {
+            spacing: 0.05,
+            ..trama("tono-arena", 0.35, 140.0, 0.4)
+        },
+    ));
+    v.push(p(
+        "manga-trama-circulos",
+        "Trama de círculos",
+        m,
+        trama("tono-concentrico", 0.35, 120.0, 1.0),
+    ));
+    v.push(p(
+        "manga-raspado",
+        "Raspado de trama",
+        m,
+        BrushSettings {
+            modo: ModoPincel::Borrar,
+            size: 50.0,
+            hardness: 0.3,
+            spacing: 0.05,
+            textura: "tono-arena".into(),
+            textura_fuerza: 0.75,
+            textura_modo: ModoTextura::Restar,
+            flow: 0.6,
+            ..d()
+        },
+    ));
+    v.push(p(
+        "manga-flores",
+        "Flores shoujo",
+        m,
+        BrushSettings {
+            punta: "flor".into(),
+            size: 60.0,
+            spacing: 1.4,
+            dispersion: 1.0,
+            jitter_tamano: 0.6,
+            jitter_angulo: 1.0,
+            size_pressure: false,
+            smoothing: 0.0,
+            ..d()
+        },
+    ));
+    v.push(p(
+        "manga-burbujas",
+        "Burbujas shoujo",
+        m,
+        BrushSettings {
+            punta: "anillo".into(),
+            size: 40.0,
+            spacing: 1.6,
+            dispersion: 1.4,
+            jitter_tamano: 0.8,
+            size_pressure: false,
+            smoothing: 0.0,
+            ..d()
+        },
+    ));
+    v.push(p(
+        "manga-kira",
+        "Brillos kira-kira",
+        m,
+        BrushSettings {
+            punta: "brillo".into(),
+            size: 36.0,
+            spacing: 1.8,
+            dispersion: 1.5,
+            jitter_tamano: 0.75,
+            jitter_angulo: 0.15,
+            size_pressure: false,
+            smoothing: 0.0,
+            ..d()
+        },
+    ));
+    v.push(p(
+        "manga-humo",
+        "Humo y polvo",
+        m,
+        BrushSettings {
+            punta: "nube".into(),
+            size: 80.0,
+            spacing: 0.3,
+            dispersion: 0.4,
+            jitter_tamano: 0.4,
+            jitter_angulo: 1.0,
+            flow: 0.35,
+            opacity: 0.8,
+            acumular: true,
+            size_pressure: false,
+            ..d()
         },
     ));
 

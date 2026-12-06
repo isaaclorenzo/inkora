@@ -50,6 +50,8 @@ impl<'a> Forma<'a> {
                         let duro = ((v - 0.5 * f) / (1.0 - 0.5 * f).max(1e-3)).clamp(0.0, 1.0);
                         1.0 + (duro - 1.0) * f
                     }
+                    // Se resuelve en `recorrer`, junto con la cobertura.
+                    ModoTextura::Umbral => 1.0,
                 }
             }
         }
@@ -127,6 +129,26 @@ impl<'a> Forma<'a> {
                 if self.bordes_humedos > 0.0 {
                     let t = (d2.sqrt() / r).min(1.0);
                     m *= 1.0 - self.bordes_humedos * 0.65 * (1.0 - t * t * t);
+                }
+                if self.tex_modo == ModoTextura::Umbral
+                    && let Some(t) = self.textura
+                {
+                    // Trama: hay tinta donde la cobertura supera al valor
+                    // de la textura; el borde se suaviza un poco.
+                    let mut v = t.valor(px, py, self.tex_escala);
+                    if self.tex_invertir {
+                        v = 1.0 - v;
+                    }
+                    let u = m * self.tex_fuerza;
+                    if u <= 0.0 {
+                        continue;
+                    }
+                    let umbral = 1.0 - v;
+                    let k = ((u - umbral) / 0.06 + 0.5).clamp(0.0, 1.0);
+                    if k > 0.0 {
+                        f(px, py, k, 1.0);
+                    }
+                    continue;
                 }
                 f(px, py, m, self.grano(px, py));
             }

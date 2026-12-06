@@ -871,6 +871,14 @@ impl Activa {
                                         ModoTextura::Restar,
                                         "Restar",
                                     );
+                                    ui.selectable_value(
+                                        &mut a.textura_modo,
+                                        ModoTextura::Umbral,
+                                        "Trama",
+                                    )
+                                    .on_hover_text(
+                                        "Como una trama de imprenta: la fuerza es la densidad y un pincel suave hace degradados de puntos.",
+                                    );
                                 });
                                 fila(ui, "", |ui| {
                                     ui.checkbox(&mut a.textura_invertir, "Invertir");
