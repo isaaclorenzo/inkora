@@ -66,26 +66,12 @@ def pegar_gota(img, cx, cy, alto, brillo=True):
 
 # ───────────────────────── Icono de los documentos .ink ─────────────────────────
 #
-# Estilo de los iconos de archivo de Windows 11: hoja clara con las esquinas
-# suaves y la esquina doblada con sombra, y en el centro el logo de la
-# aplicación (la baldosa oscura con la gota). Cada tamaño tiene su dibujo:
-# a 16-24 px solo cabe la gota; hasta 48 px, la baldosa; desde 64 px se
-# añade la etiqueta «.ink».
+# Estilo de los iconos de archivo de Windows 11: hoja con las esquinas suaves
+# y la esquina doblada con sombra. La hoja entera lleva el fondo oscuro del
+# logo y en el centro va la gota grande. Los tamaños pequeños engrosan el
+# filo y quitan el brillo de la gota para que se lean bien.
 
 BASE = 1024  # se dibuja grande y se reduce: bordes limpios a cualquier tamaño
-
-
-def fuente(tam):
-    for nombre in (
-        "/usr/share/fonts/opentype/inter/InterDisplay-Bold.otf",
-        "/usr/share/fonts/opentype/inter/Inter-Bold.otf",
-        "DejaVuSans-Bold.ttf",
-    ):
-        try:
-            return ImageFont.truetype(nombre, tam)
-        except OSError:
-            continue
-    return None
 
 
 def gradiente(w, h, c0, c1, horizontal=False):
@@ -117,91 +103,65 @@ def erosion(m, r):
     return m.filter(ImageFilter.BoxBlur(r)).point(lambda v: max(0, min(255, (v - 200) * 255 // 55)))
 
 
+# Colores de la hoja: los mismos de la baldosa del logo de la aplicación.
+HOJA_ARRIBA = (50, 51, 64)
+HOJA_ABAJO = (21, 22, 28)
+FILO = (84, 86, 104)
+SOLAPA_ARRIBA = (104, 106, 126)
+SOLAPA_ABAJO = (70, 72, 88)
+
+
+def pegar_degradado(img, mascara, caja, c0, c1):
+    """Pinta `mascara` con un degradado vertical que va de arriba abajo de `caja`."""
+    x0, y0, x1, y1 = (int(v) for v in caja)
+    g = gradiente(x1 - x0, y1 - y0, c0, c1)
+    capa = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    capa.paste(g, (x0, y0))
+    img.paste(capa, (0, 0), mascara)
+
+
 def hoja(L, x0, y0, x1, y1, radio, pliegue, borde):
-    """Dibuja la hoja con la esquina doblada. Devuelve la imagen y su máscara."""
+    """Hoja oscura con la esquina doblada. Devuelve la imagen."""
     img = Image.new("RGBA", (L, L), (0, 0, 0, 0))
     m = Image.new("L", (L, L), 0)
     d = ImageDraw.Draw(m)
     d.rounded_rectangle((x0, y0, x1, y1), radius=radio, fill=255)
     # La esquina doblada se recorta en diagonal.
     d.polygon([(x1 - pliegue, y0 - 2), (x1 + 2, y0 - 2), (x1 + 2, y0 + pliegue)], fill=0)
-    img.alpha_composite(sombra(m, (0, L * 0.014), L * 0.018, 0.30))
-    img.alpha_composite(sombra(m, (0, L * 0.003), L * 0.004, 0.25))
-    # Papel: blanco con un leve degradado y un filo gris.
-    papel = gradiente(L, L, (255, 255, 255), (238, 239, 244))
-    filo = Image.new("RGBA", (L, L), (168, 172, 186, 255))
+    img.alpha_composite(sombra(m, (0, L * 0.014), L * 0.018, 0.35))
+    img.alpha_composite(sombra(m, (0, L * 0.003), L * 0.004, 0.30))
+    # El fondo del logo cubre toda la hoja, con un filo algo más claro.
     interior = erosion(m, borde)
-    img.paste(filo, (0, 0), m)
-    img.paste(papel, (0, 0), interior)
-    # Solapa doblada: sombra que cae sobre la hoja y el triángulo con brillo.
+    img.paste(Image.new("RGBA", (L, L), FILO + (255,)), (0, 0), m)
+    pegar_degradado(img, interior, (x0, y0, x1, y1), HOJA_ARRIBA, HOJA_ABAJO)
+    # Solapa doblada: sombra que cae sobre la hoja y el triángulo más claro.
     solapa = Image.new("L", (L, L), 0)
     ImageDraw.Draw(solapa).polygon(
         [(x1 - pliegue, y0), (x1 - pliegue, y0 + pliegue), (x1, y0 + pliegue)], fill=255
     )
-    caida = sombra(solapa, (-L * 0.006, L * 0.010), L * 0.014, 0.35)
+    caida = sombra(solapa, (-L * 0.006, L * 0.010), L * 0.016, 0.55)
     caida.putalpha(Image.composite(caida.getchannel("A"), Image.new("L", (L, L), 0), interior))
     img.alpha_composite(caida)
-    color_solapa = gradiente(L, L, (214, 217, 228), (240, 241, 246))
-    img.paste(filo, (0, 0), solapa)
-    s_int = erosion(solapa, borde)
-    img.paste(color_solapa, (0, 0), s_int)
-    return img, m
-
-
-def baldosa(L, cx, cy, t):
-    """El logo de la aplicación: baldosa oscura redondeada con la gota."""
-    img = Image.new("RGBA", (L, L), (0, 0, 0, 0))
-    x0, y0 = cx - t / 2, cy - t / 2
-    m = Image.new("L", (L, L), 0)
-    ImageDraw.Draw(m).rounded_rectangle((x0, y0, x0 + t, y0 + t), radius=t * 0.23, fill=255)
-    img.alpha_composite(sombra(m, (0, t * 0.05), t * 0.06, 0.45))
-    # El degradado sigue a la baldosa.
-    fondo = gradiente(int(t), int(t), (46, 47, 58), (20, 21, 27))
-    capa = Image.new("RGBA", (L, L), (0, 0, 0, 0))
-    capa.paste(fondo, (int(x0), int(y0)))
-    img.paste(capa, (0, 0), m)
-    # Brillo muy tenue en el borde superior.
-    luz = Image.new("L", (L, L), 0)
-    ImageDraw.Draw(luz).rounded_rectangle(
-        (x0, y0, x0 + t, y0 + t), radius=t * 0.23, outline=70, width=max(1, int(t * 0.012))
+    img.paste(Image.new("RGBA", (L, L), FILO + (255,)), (0, 0), solapa)
+    pegar_degradado(
+        img, erosion(solapa, borde), (x1 - pliegue, y0, x1, y0 + pliegue), SOLAPA_ARRIBA, SOLAPA_ABAJO
     )
-    luz = Image.composite(luz, Image.new("L", (L, L), 0), gradiente(L, L, (255,) * 3, (0,) * 3).getchannel("R"))
-    blanco = Image.new("RGBA", (L, L), (255, 255, 255, 255))
-    img.paste(blanco, (0, 0), luz)
-    pegar_gota(img, cx, cy + t * 0.035, t * 0.66)
     return img
-
-
-def etiqueta(img, L, cx, cy, alto):
-    """Texto «.ink» con el degradado de la marca."""
-    f = fuente(int(alto))
-    if f is None:
-        return
-    m = Image.new("L", (L, L), 0)
-    ImageDraw.Draw(m).text((cx, cy), ".ink", font=f, fill=255, anchor="mm")
-    caja = m.getbbox()
-    if not caja:
-        return
-    g = gradiente(caja[2] - caja[0], caja[3] - caja[1], CORAL, VIOLETA, horizontal=True)
-    capa = Image.new("RGBA", (L, L), (0, 0, 0, 0))
-    capa.paste(g, caja[:2])
-    img.paste(capa, (0, 0), m)
 
 
 def icono_documento(lado):
     """Icono del documento dibujado para `lado` píxeles."""
     L = BASE
     if lado <= 24:
-        # Solo la hoja (con filo grueso) y una gota grande.
-        img, _ = hoja(L, L * 0.13, L * 0.03, L * 0.87, L * 0.97, L * 0.06, L * 0.26, int(L * 0.045))
-        pegar_gota(img, L * 0.5, L * 0.58, L * 0.60, brillo=False)
+        # Filo más grueso y gota sin brillo: que se lea a 16 px.
+        img = hoja(L, L * 0.13, L * 0.03, L * 0.87, L * 0.97, L * 0.07, L * 0.26, int(L * 0.035))
+        pegar_gota(img, L * 0.5, L * 0.58, L * 0.66, brillo=False)
     elif lado <= 48:
-        img, _ = hoja(L, L * 0.15, L * 0.04, L * 0.85, L * 0.96, L * 0.05, L * 0.22, int(L * 0.022))
-        img.alpha_composite(baldosa(L, L * 0.5, L * 0.58, L * 0.54))
+        img = hoja(L, L * 0.15, L * 0.04, L * 0.85, L * 0.96, L * 0.055, L * 0.22, int(L * 0.018))
+        pegar_gota(img, L * 0.5, L * 0.57, L * 0.64)
     else:
-        img, _ = hoja(L, L * 0.17, L * 0.05, L * 0.83, L * 0.95, L * 0.045, L * 0.19, int(L * 0.007))
-        img.alpha_composite(baldosa(L, L * 0.5, L * 0.46, L * 0.42))
-        etiqueta(img, L, L * 0.5, L * 0.80, L * 0.12)
+        img = hoja(L, L * 0.17, L * 0.05, L * 0.83, L * 0.95, L * 0.045, L * 0.19, int(L * 0.008))
+        pegar_gota(img, L * 0.5, L * 0.56, L * 0.62)
     return img.resize((lado, lado), Image.LANCZOS)
 
 
