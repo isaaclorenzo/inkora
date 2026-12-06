@@ -139,11 +139,25 @@ pub(crate) fn recuperables() -> Vec<Recuperable> {
     inkora_io::listar_recuperables(&registro::carpeta_local())
         .into_iter()
         .filter(|r| {
-            r.ruta
+            let nombre = r
+                .ruta
                 .file_name()
-                .is_none_or(|n| n.to_string_lossy() != propio)
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            // Ni la propia ni la de otra ventana de Inkora que sigue abierta.
+            nombre != propio && pid_de(&nombre).is_none_or(|pid| !crate::sistema::proceso_vivo(pid))
         })
         .collect()
+}
+
+/// PID del proceso que escribió `autoguardado-PID.ink`.
+fn pid_de(nombre: &str) -> Option<u32> {
+    nombre
+        .strip_prefix("autoguardado-")?
+        .split('.')
+        .next()?
+        .parse()
+        .ok()
 }
 
 fn extension(r: &Path) -> String {
@@ -602,5 +616,18 @@ impl Activa {
             self.window.set_title(&titulo);
             self.titulo_actual = titulo;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pid_del_autoguardado() {
+        assert_eq!(pid_de("autoguardado-1234.ink"), Some(1234));
+        assert_eq!(pid_de("autoguardado-77.inkora"), Some(77));
+        assert_eq!(pid_de("otra-cosa.ink"), None);
+        assert!(crate::sistema::proceso_vivo(std::process::id()));
     }
 }

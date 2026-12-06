@@ -30,6 +30,35 @@ pub fn memoria() -> (u64, u64) {
     (0, 0)
 }
 
+/// ¿Sigue en marcha el proceso `pid`? Sirve para no tomar como «perdido» el
+/// autoguardado de otra ventana de Inkora abierta a la vez.
+#[cfg(windows)]
+pub fn proceso_vivo(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, ERROR_ACCESS_DENIED, GetLastError, STILL_ACTIVE,
+    };
+    use windows_sys::Win32::System::Threading::{
+        GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    // SAFETY: el handle se comprueba y se cierra; `codigo` es una variable local.
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            // Sin permiso para consultarlo: existe, pero es de otro usuario.
+            return GetLastError() == ERROR_ACCESS_DENIED;
+        }
+        let mut codigo = 0u32;
+        let vivo = GetExitCodeProcess(h, &mut codigo) != 0 && codigo == STILL_ACTIVE as u32;
+        CloseHandle(h);
+        vivo
+    }
+}
+
+#[cfg(not(windows))]
+pub fn proceso_vivo(pid: u32) -> bool {
+    std::path::Path::new(&format!("/proc/{pid}")).exists()
+}
+
 pub fn mb(bytes: u64) -> f64 {
     bytes as f64 / (1024.0 * 1024.0)
 }
