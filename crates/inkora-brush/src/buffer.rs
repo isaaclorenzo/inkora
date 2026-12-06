@@ -18,6 +18,9 @@ use crate::settings::BrushSettings;
 
 type Alfa = Box<[u16; TILE_PIXELS]>;
 
+/// Coordenada, tile antes y tile después.
+type CambioTile = (TileCoord, Option<Arc<Tile>>, Option<Arc<Tile>>);
+
 #[derive(Default)]
 pub struct StrokeBuffer {
     tiles: FxHashMap<TileCoord, Alfa>,
@@ -109,7 +112,7 @@ fn stamp(alfa: &mut Alfa, c: TileCoord, d: &Dab, aa: bool, dureza: f32, clip: &I
     } else {
         (d.radius.max(0.5), 1.0)
     };
-    let objetivo = (d.opacity.clamp(0.0, 1.0) * escala * 65535.0) as f32;
+    let objetivo = d.opacity.clamp(0.0, 1.0) * escala * 65535.0;
     let flujo = d.flow.clamp(0.0, 1.0);
     let caja = IRect::around(d.x, d.y, r)
         .intersect(&IRect::of_tile(c))
@@ -212,7 +215,7 @@ pub fn commit_stroke(
     let mut coords: Vec<TileCoord> = buffer.coords().collect();
     coords.sort();
     // Se calculan en paralelo sobre copias y luego se insertan.
-    let nuevos: Vec<(TileCoord, Option<Arc<Tile>>, Option<Arc<Tile>>)> = coords
+    let nuevos: Vec<CambioTile> = coords
         .par_iter()
         .filter_map(|&c| {
             let alfa = buffer.get(c)?;
