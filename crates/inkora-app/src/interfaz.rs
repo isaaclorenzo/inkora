@@ -957,8 +957,7 @@ impl Activa {
         };
         match &self.gesto {
             Some(Gesto::Marco { inicio, fin, .. }) => {
-                let (x0, x1) = (inicio.0.min(fin.0), inicio.0.max(fin.0));
-                let (y0, y1) = (inicio.1.min(fin.1), inicio.1.max(fin.1));
+                let (x0, y0, x1, y1) = crate::app::caja_marco(*inicio, *fin);
                 let pts: Vec<Pos2> = match self.herramientas.marco {
                     FormaMarco::Rectangulo => [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
                         .into_iter()

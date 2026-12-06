@@ -63,6 +63,17 @@ pub(crate) enum Asa {
 
 /// Qué hace el arrastre en curso sobre el lienzo. Las posiciones de vista
 /// están en píxeles físicos del visor; las de documento, en píxeles del documento.
+/// Caja del marco de selección ajustada a la cuadrícula de píxeles: entran
+/// todos los píxeles que toca el cursor, del primero al último. La vista
+/// previa usa la misma caja, así que lo que se ve es lo que se selecciona.
+pub(crate) fn caja_marco(inicio: (f64, f64), fin: (f64, f64)) -> (f64, f64, f64, f64) {
+    let x0 = inicio.0.min(fin.0).floor();
+    let y0 = inicio.1.min(fin.1).floor();
+    let x1 = inicio.0.max(fin.0).floor() + 1.0;
+    let y1 = inicio.1.max(fin.1).floor() + 1.0;
+    (x0, y0, x1, y1)
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) enum Gesto {
     Pintar {
@@ -568,7 +579,12 @@ impl Activa {
 
     /// Píxeles físicos del área cliente → píxeles físicos del visor.
     fn a_visor(&self, x: f64, y: f64) -> (f64, f64) {
-        (x - self.origen.0, y - self.origen.1)
+        // El ratón da la esquina del píxel de la pantalla; lo que está bajo
+        // el cursor es su centro. Sin esto, a mucho zoom la selección y los
+        // trazos quedaban medio píxel corridos. (El lápiz da posiciones con
+        // decimales y no se toca.)
+        let centro = |v: f64| if v.fract() == 0.0 { v + 0.5 } else { v };
+        (centro(x) - self.origen.0, centro(y) - self.origen.1)
     }
 
     fn centro_visor(&self) -> (f64, f64) {
@@ -1151,25 +1167,19 @@ impl Activa {
                 }
             }
             Some(Gesto::Marco { inicio, fin, op }) => {
-                let (x0, x1) = (inicio.0.min(fin.0), inicio.0.max(fin.0));
-                let (y0, y1) = (inicio.1.min(fin.1), inicio.1.max(fin.1));
-                if (x1 - x0) < 1.0 || (y1 - y0) < 1.0 {
+                if (fin.0 - inicio.0).abs() < 0.5 && (fin.1 - inicio.1).abs() < 0.5 {
                     // Un clic sin arrastrar deselecciona (como en Photoshop).
                     if op == MaskOp::Replace {
                         self.lienzo.deseleccionar();
                     }
                     return;
                 }
+                let (x0, y0, x1, y1) = caja_marco(inicio, fin);
                 let b = self.lienzo.bounds();
                 let m = match self.herramientas.marco {
                     FormaMarco::Rectangulo => Mask::rect(
-                        inkora_core::IRect::new(
-                            x0.round() as i32,
-                            y0.round() as i32,
-                            x1.round() as i32,
-                            y1.round() as i32,
-                        )
-                        .intersect(&b),
+                        inkora_core::IRect::new(x0 as i32, y0 as i32, x1 as i32, y1 as i32)
+                            .intersect(&b),
                     ),
                     FormaMarco::Elipse => {
                         Mask::ellipse(x0 as f32, y0 as f32, x1 as f32, y1 as f32, b)
