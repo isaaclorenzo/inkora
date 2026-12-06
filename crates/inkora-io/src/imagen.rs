@@ -87,7 +87,7 @@ pub(crate) fn miniatura_png(doc: &Document) -> Result<Vec<u8>> {
         .for_each(|(y, fila)| {
             let y0 = y * h / th;
             let y1 = ((y + 1) * h / th).max(y0 + 1).min(h);
-            for (x, p) in fila.chunks_exact_mut(4).enumerate() {
+            for (x, p) in fila.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                 let x0 = x * w / tw;
                 let x1 = ((x + 1) * w / tw).max(x0 + 1).min(w);
                 let mut suma = [0u32; 4];

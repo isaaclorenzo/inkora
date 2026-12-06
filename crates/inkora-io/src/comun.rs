@@ -26,7 +26,7 @@ pub(crate) fn componer(doc: &Document, papel: Px) -> Vec<u8> {
     buf.par_chunks_mut(t * w * 4)
         .enumerate()
         .for_each(|(ty, filas)| {
-            for p in filas.chunks_exact_mut(4) {
+            for p in filas.as_chunks_mut::<4>().0 {
                 p.copy_from_slice(&papel);
             }
             for tx in 0..w.div_ceil(t) {
@@ -51,7 +51,7 @@ pub(crate) fn componer(doc: &Document, papel: Px) -> Vec<u8> {
 /// Premultiplicado -> alfa recto, con redondeo, en el sitio.
 pub(crate) fn despremultiplicar(px: &mut [u8]) {
     px.par_chunks_mut(16384).for_each(|trozo| {
-        for p in trozo.chunks_exact_mut(4) {
+        for p in trozo.as_chunks_mut::<4>().0 {
             let a = p[3] as u32;
             match a {
                 0 => p.fill(0),

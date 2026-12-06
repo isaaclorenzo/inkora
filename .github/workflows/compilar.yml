@@ -35,9 +35,6 @@ jobs:
           shared-key: inkora
           cache-on-failure: true
 
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
-
       - name: Compilar release
         run: |
           cargo build --release -p inkora-app
@@ -60,6 +57,9 @@ jobs:
             target/release/inkora.exe
             target/release/examples/penbot.exe
           retention-days: 7
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
       # Solo los crates del núcleo tienen pruebas; así no se compilan wgpu y
       # egui otra vez en modo depuración.
