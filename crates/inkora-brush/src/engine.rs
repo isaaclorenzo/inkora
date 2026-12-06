@@ -1,7 +1,9 @@
 //! De muestras del lápiz a estampaciones (dabs).
 
 use crate::curve::PressureCurve;
-use crate::settings::{BrushSettings, ModoAngulo};
+use std::collections::VecDeque;
+
+use crate::settings::{BrushSettings, ModoAngulo, ModoEstabilizador};
 
 /// Muestra de entrada en coordenadas del documento.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -140,6 +142,12 @@ pub struct StrokeEngine {
     ultimo_tiempo: Option<(f64, f32, f32)>,
     /// Número de cuadros de la punta (para elegirlos al azar).
     pub cuadros: u32,
+    /// Zoom de la vista: el radio de la cuerda se mide en la pantalla.
+    pub zoom: f32,
+    /// Longitud total del trazo, cuando se conoce (salida afilada).
+    pub longitud_total: Option<f32>,
+    /// Últimas muestras sin suavizar (estabilizador por promedio).
+    ventana: VecDeque<P>,
 }
 
 impl StrokeEngine {
@@ -163,7 +171,15 @@ impl StrokeEngine {
             velocidad: 0.0,
             ultimo_tiempo: None,
             cuadros: 1,
+            zoom: 1.0,
+            longitud_total: None,
+            ventana: VecDeque::new(),
         }
+    }
+
+    /// Distancia recorrida hasta ahora por el trazo.
+    pub fn recorrido(&self) -> f32 {
+        self.recorrido
     }
 
     /// Número de estampaciones emitidas en este trazo.
@@ -194,6 +210,8 @@ impl StrokeEngine {
         self.recorrido = 0.0;
         self.velocidad = 0.0;
         self.ultimo_tiempo = Some((ip.time, ip.x, ip.y));
+        self.ventana.clear();
+        self.ventana.push_back(p);
         // La primera estampación cae justo donde toca el lápiz.
         self.emit(p, out);
         self.to_next = self.spacing(p.p);
@@ -222,8 +240,10 @@ impl StrokeEngine {
     /// Termina el trazo: alcanza la posición real del lápiz y vacía la curva.
     pub fn end(&mut self, out: &mut Vec<Dab>) {
         if let (Some(s), Some(r)) = (self.smooth, self.last_raw) {
-            // Recupera el retraso del suavizado en pocos pasos.
-            let pasos = 4;
+            // Recupera el retraso del suavizado en pasos cortos, para que la
+            // curva no haga un quiebro al final.
+            let d = ((r.x - s.x).powi(2) + (r.y - s.y).powi(2)).sqrt();
+            let pasos = ((d / 3.0).ceil() as usize).clamp(4, 48);
             for k in 1..=pasos {
                 let t = k as f32 / pasos as f32;
                 self.push_ctrl(P::lerp(s, r, t), out);
@@ -238,14 +258,71 @@ impl StrokeEngine {
         self.ctrl.clear();
     }
 
+    /// Fuerza efectiva de la estabilización (0..=1).
+    fn fuerza(&self) -> f32 {
+        let mut s = self.settings.smoothing.clamp(0.0, 1.0);
+        if self.settings.estab_velocidad {
+            // A 3000 px/s queda una cuarta parte.
+            let v = (self.velocidad / 3000.0).clamp(0.0, 1.0);
+            s *= 1.0 - 0.75 * v;
+        }
+        s
+    }
+
     fn smoothed(&mut self, raw: P) -> P {
-        // Con mucho suavizado el trazo va bastante por detrás del lápiz,
-        // como el estabilizador de Clip Studio.
-        let s = self.settings.smoothing.clamp(0.0, 1.0);
-        let k = 1.0 - 0.97 * s.powf(0.7);
+        let s = self.fuerza();
         let prev = self.smooth.unwrap_or(raw);
-        let mut n = P::lerp(prev, raw, k);
-        n.p = prev.p + (raw.p - prev.p) * k.max(0.5);
+        let n = match self.settings.estabilizador {
+            ModoEstabilizador::Suavizado => {
+                // Con mucho suavizado el trazo va bastante por detrás del
+                // lápiz, como el estabilizador de Clip Studio.
+                let k = 1.0 - 0.97 * s.powf(0.7);
+                let mut n = P::lerp(prev, raw, k);
+                n.p = prev.p + (raw.p - prev.p) * k.max(0.5);
+                n
+            }
+            ModoEstabilizador::Cuerda => {
+                // Radio en píxeles de pantalla: hasta 90 px con fuerza 1.
+                let r = s.powf(1.2) * 90.0 / self.zoom.max(0.05);
+                let d = ((raw.x - prev.x).powi(2) + (raw.y - prev.y).powi(2)).sqrt();
+                let mut n = prev;
+                if d > r && d > 0.0 {
+                    let t = (d - r) / d;
+                    n.x = prev.x + (raw.x - prev.x) * t;
+                    n.y = prev.y + (raw.y - prev.y) * t;
+                }
+                n.p = prev.p + (raw.p - prev.p) * 0.5;
+                n.tx = raw.tx;
+                n.ty = raw.ty;
+                n.rot = raw.rot;
+                n
+            }
+            ModoEstabilizador::Promedio => {
+                let largo = 2 + (s * 48.0) as usize;
+                self.ventana.push_back(raw);
+                while self.ventana.len() > largo {
+                    self.ventana.pop_front();
+                }
+                // Pesos en campana: las muestras recientes pesan más.
+                let n = self.ventana.len();
+                let sigma = (largo as f32 * 0.45).max(1.0);
+                let (mut sx, mut sy, mut sp, mut sw) = (0.0, 0.0, 0.0, 0.0);
+                for (i, q) in self.ventana.iter().enumerate() {
+                    let edad = (n - 1 - i) as f32 / sigma;
+                    let w = (-edad * edad).exp();
+                    sx += q.x * w;
+                    sy += q.y * w;
+                    sp += q.p * w;
+                    sw += w;
+                }
+                P {
+                    x: sx / sw,
+                    y: sy / sw,
+                    p: sp / sw,
+                    ..raw
+                }
+            }
+        };
         self.smooth = Some(n);
         n
     }
@@ -319,8 +396,19 @@ impl StrokeEngine {
             let v = (self.velocidad / 2500.0).clamp(0.0, 1.0);
             f *= (1.0 - s.velocidad_tamano.clamp(-1.0, 1.0) * v * 0.8).max(0.05);
         }
-        if s.entrada > 0.0 {
-            let t = (self.recorrido / s.entrada).clamp(0.0, 1.0);
+        let mut entrada = s.entrada;
+        if let Some(total) = self.longitud_total {
+            // En trazos cortos la entrada y la salida se reparten el largo.
+            if s.salida > 0.0 {
+                let salida = s.salida.min(total * 0.5);
+                let resto = (total - self.recorrido).max(0.0);
+                let t = (resto / salida.max(1e-3)).clamp(0.0, 1.0);
+                f *= 0.08 + 0.92 * t * t * (3.0 - 2.0 * t);
+            }
+            entrada = entrada.min(total * 0.5);
+        }
+        if entrada > 0.0 {
+            let t = (self.recorrido / entrada).clamp(0.0, 1.0);
             f *= 0.15 + 0.85 * t * t * (3.0 - 2.0 * t);
         }
         f
@@ -529,5 +617,50 @@ mod tests {
             "{}",
             d.angle
         );
+    }
+
+    /// Trazo tembloroso en zigzag alrededor de y = 50.
+    fn temblor(modo: ModoEstabilizador, fuerza: f32) -> f32 {
+        let mut s = BrushSettings::pincel();
+        s.size_pressure = false;
+        s.estabilizador = modo;
+        s.smoothing = fuerza;
+        s.spacing = 0.1;
+        let pts: Vec<_> = (0..300)
+            .map(|i| (i as f32 * 2.0, if i % 2 == 0 { 54.0 } else { 46.0 }, 1.0))
+            .collect();
+        let dabs = trazo(s, &pts);
+        let medio: Vec<_> = dabs.iter().filter(|d| d.x > 150.0 && d.x < 450.0).collect();
+        medio.iter().map(|d| (d.y - 50.0).abs()).sum::<f32>() / medio.len().max(1) as f32
+    }
+
+    #[test]
+    fn los_tres_estabilizadores_quitan_el_temblor() {
+        let sin = temblor(ModoEstabilizador::Suavizado, 0.0);
+        assert!(sin > 2.0, "sin estabilizar {sin}");
+        for m in [
+            ModoEstabilizador::Suavizado,
+            ModoEstabilizador::Cuerda,
+            ModoEstabilizador::Promedio,
+        ] {
+            let con = temblor(m, 0.5);
+            assert!(con < sin * 0.4, "{m:?}: {con} vs {sin}");
+        }
+    }
+
+    #[test]
+    fn el_trazo_termina_donde_se_suelta_el_lapiz() {
+        for m in [
+            ModoEstabilizador::Suavizado,
+            ModoEstabilizador::Cuerda,
+            ModoEstabilizador::Promedio,
+        ] {
+            let mut s = BrushSettings::pincel();
+            s.estabilizador = m;
+            s.smoothing = 0.9;
+            let pts: Vec<_> = (0..=50).map(|i| (i as f32 * 4.0, 10.0, 1.0)).collect();
+            let ult = *trazo(s, &pts).last().unwrap();
+            assert!((ult.x - 200.0).abs() < 4.0, "{m:?}: {}", ult.x);
+        }
     }
 }

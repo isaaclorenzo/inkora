@@ -28,22 +28,52 @@ pub struct Trazo {
     lavado: StrokeBuffer,
     directo: DirectBuffer,
     dabs: Vec<Dab>,
+    curva: PressureCurve,
+    semilla: u64,
+    zoom: f32,
+    /// Muestras recibidas, para rehacer el trazo al soltar.
+    entradas: Vec<InputPoint>,
+    /// Tiles de un trazo descartado que hay que volver a dibujar.
+    pendientes: Vec<TileCoord>,
 }
 
 impl Trazo {
     pub fn new(pincel: Resuelto, curva: PressureCurve, semilla: u64) -> Self {
-        let mut motor = StrokeEngine::con_semilla(pincel.ajustes.clone(), curva, semilla);
-        motor.cuadros = pincel
-            .punta
-            .as_ref()
-            .map_or(1, |p| p.cuadros.len().max(1) as u32);
+        let motor = Self::motor(&pincel, &curva, semilla, 1.0);
         Self {
             pincel,
             motor,
             lavado: StrokeBuffer::new(),
             directo: DirectBuffer::new(),
             dabs: Vec::with_capacity(256),
+            curva,
+            semilla,
+            zoom: 1.0,
+            entradas: Vec::with_capacity(512),
+            pendientes: Vec::new(),
         }
+    }
+
+    fn motor(pincel: &Resuelto, curva: &PressureCurve, semilla: u64, zoom: f32) -> StrokeEngine {
+        let mut m = StrokeEngine::con_semilla(pincel.ajustes.clone(), curva.clone(), semilla);
+        m.cuadros = pincel
+            .punta
+            .as_ref()
+            .map_or(1, |p| p.cuadros.len().max(1) as u32);
+        m.zoom = zoom;
+        m
+    }
+
+    /// Zoom de la vista (el estabilizador de cuerda se mide en pantalla).
+    pub fn fijar_zoom(&mut self, zoom: f32) {
+        self.zoom = zoom.max(0.01);
+        self.motor.zoom = self.zoom;
+    }
+
+    /// Hay que rehacer el trazo al soltar (corrección posterior o salida).
+    fn rehacer(&self) -> bool {
+        let s = &self.pincel.ajustes;
+        (s.correccion > 0.0 || s.salida > 0.0) && self.entradas.len() >= 2
     }
 
     pub fn es_directo(&self) -> bool {
@@ -52,17 +82,48 @@ impl Trazo {
 
     pub fn empezar(&mut self, ip: InputPoint, grid: &TileGrid, d: &Destino) {
         self.dabs.clear();
+        self.entradas.clear();
+        self.entradas.push(ip);
         self.motor.begin(ip, &mut self.dabs);
         self.aplicar(grid, d);
     }
 
     pub fn mover(&mut self, ip: InputPoint, grid: &TileGrid, d: &Destino) {
         self.dabs.clear();
+        self.entradas.push(ip);
         self.motor.add(ip, &mut self.dabs);
         self.aplicar(grid, d);
     }
 
     pub fn terminar(&mut self, grid: &TileGrid, d: &Destino) {
+        if self.rehacer() {
+            let pts = corregir(&self.entradas, self.pincel.ajustes.correccion);
+            // Primera pasada en seco para conocer el largo del trazo.
+            let mut m = Self::motor(&self.pincel, &self.curva, self.semilla, self.zoom);
+            let mut tmp = Vec::new();
+            m.begin(pts[0], &mut tmp);
+            for p in &pts[1..] {
+                tmp.clear();
+                m.add(*p, &mut tmp);
+            }
+            tmp.clear();
+            m.end(&mut tmp);
+            let total = m.recorrido();
+            // Se descarta lo pintado en vivo y se pinta la versión final.
+            self.pendientes.extend(self.tiles());
+            self.lavado = StrokeBuffer::new();
+            self.directo = DirectBuffer::new();
+            self.motor = Self::motor(&self.pincel, &self.curva, self.semilla, self.zoom);
+            self.motor.longitud_total = Some(total);
+            self.dabs.clear();
+            self.motor.begin(pts[0], &mut self.dabs);
+            self.aplicar(grid, d);
+            for p in &pts[1..] {
+                self.dabs.clear();
+                self.motor.add(*p, &mut self.dabs);
+                self.aplicar(grid, d);
+            }
+        }
         self.dabs.clear();
         self.motor.end(&mut self.dabs);
         self.aplicar(grid, d);
@@ -97,7 +158,8 @@ impl Trazo {
 
     /// Tiles que cambiaron desde la última llamada.
     pub fn sucios(&mut self) -> Vec<TileCoord> {
-        let mut v = self.lavado.take_dirty();
+        let mut v = std::mem::take(&mut self.pendientes);
+        v.extend(self.lavado.take_dirty());
         v.extend(self.directo.take_dirty());
         v
     }
@@ -146,6 +208,34 @@ impl Trazo {
             commit_stroke(&self.lavado, grid, &ap, d.sel)
         }
     }
+}
+
+/// Corrección posterior: suaviza todo el recorrido con tres pasadas de
+/// media móvil (≈ gaussiana) sin mover los extremos.
+fn corregir(pts: &[InputPoint], fuerza: f32) -> Vec<InputPoint> {
+    let mut v = pts.to_vec();
+    let r = (fuerza.clamp(0.0, 1.0) * 14.0).round() as usize;
+    if r == 0 || v.len() < 3 {
+        return v;
+    }
+    for _ in 0..3 {
+        let antes = v.clone();
+        let n = antes.len();
+        for i in 1..n - 1 {
+            let k = r.min(i).min(n - 1 - i);
+            let (mut x, mut y, mut p) = (0.0, 0.0, 0.0);
+            for q in &antes[i - k..=i + k] {
+                x += q.x;
+                y += q.y;
+                p += q.pressure;
+            }
+            let c = (2 * k + 1) as f32;
+            v[i].x = x / c;
+            v[i].y = y / c;
+            v[i].pressure = p / c;
+        }
+    }
+    v
 }
 
 /// Dibuja una «S» de muestra con el pincel en una imagen RGBA (no
@@ -254,6 +344,71 @@ fn despremultiplicar(p: [u8; 4]) -> [u8; 4] {
 mod tests {
     use super::*;
     use crate::biblioteca::Biblioteca;
+
+    fn ancho_en(img: &[u8], w: usize, h: usize, x: usize) -> usize {
+        (0..h).filter(|&y| img[(y * w + x) * 4 + 3] > 40).count()
+    }
+
+    #[test]
+    fn la_salida_afilada_adelgaza_el_final() {
+        let mut s = crate::BrushSettings::pincel();
+        s.size = 20.0;
+        s.size_pressure = false;
+        s.smoothing = 0.0;
+        s.hardness = 1.0;
+        s.salida = 60.0;
+        let r = Resuelto::new(s, &crate::Recursos::default());
+        let mut grid = TileGrid::new();
+        let d = Destino {
+            color: Color::BLACK,
+            proteger_alfa: false,
+            sel: None,
+            clip: IRect::new(0, 0, 256, 64),
+        };
+        let mut t = Trazo::new(r, PressureCurve::default(), 1);
+        for i in 0..=40 {
+            let ip = InputPoint::new(20.0 + i as f32 * 5.0, 32.0, 1.0);
+            if i == 0 {
+                t.empezar(ip, &grid, &d);
+            } else {
+                t.mover(ip, &grid, &d);
+            }
+        }
+        t.terminar(&grid, &d);
+        t.confirmar(&mut grid, &d);
+        let mut img = vec![0u8; 256 * 64 * 4];
+        for c in grid.coords() {
+            let tile = grid.get(c).unwrap();
+            let (ox, oy) = c.origin();
+            for ty in 0..inkora_core::TILE {
+                for tx in 0..inkora_core::TILE {
+                    let (x, y) = (ox + tx, oy + ty);
+                    if (0..256).contains(&x) && (0..64).contains(&y) {
+                        img[((y * 256 + x) * 4 + 3) as usize] = tile.get(tx, ty)[3];
+                    }
+                }
+            }
+        }
+        let medio = ancho_en(&img, 256, 64, 100);
+        let final_ = ancho_en(&img, 256, 64, 212);
+        assert!(medio >= 18, "medio {medio}");
+        assert!(final_ * 3 < medio, "final {final_} vs medio {medio}");
+    }
+
+    #[test]
+    fn la_correccion_posterior_quita_el_temblor() {
+        let pts: Vec<InputPoint> = (0..200)
+            .map(|i| {
+                let t = if i % 2 == 0 { 3.0 } else { -3.0 };
+                InputPoint::new(i as f32 * 2.0, 50.0 + t, 0.8)
+            })
+            .collect();
+        let c = corregir(&pts, 0.6);
+        let temblor: f32 = c[20..180].iter().map(|p| (p.y - 50.0).abs()).sum::<f32>() / 160.0;
+        assert!(temblor < 0.5, "{temblor}");
+        assert_eq!(c[0], pts[0]);
+        assert_eq!(c[199], pts[199]);
+    }
 
     #[test]
     fn todas_las_vistas_previas_pintan_algo() {

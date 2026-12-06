@@ -239,7 +239,8 @@ impl Lienzo {
             .semilla
             .wrapping_mul(6364136223846793005)
             .wrapping_add(1442695040888963407);
-        let trazo = Trazo::new(pincel, curva.clone(), self.semilla);
+        let mut trazo = Trazo::new(pincel, curva.clone(), self.semilla);
+        trazo.fijar_zoom(self.vista.zoom as f32);
         let proteger_alfa = self.doc.layers[capa].lock_alpha;
         let mut tv = TrazoVivo {
             trazo,

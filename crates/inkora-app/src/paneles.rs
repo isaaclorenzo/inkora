@@ -4,7 +4,9 @@
 use std::hash::{Hash, Hasher};
 
 use egui::{Color32, RichText, Sense};
-use inkora_brush::{BrushSettings, ModoAngulo, ModoPincel, ModoTextura, Pincel, Resuelto};
+use inkora_brush::{
+    BrushSettings, ModoAngulo, ModoEstabilizador, ModoPincel, ModoTextura, Pincel, Resuelto,
+};
 use inkora_core::{BlendMode, Color, LayerKind, LayerProps};
 
 use crate::app::Activa;
@@ -670,11 +672,49 @@ impl Activa {
                                     a.spacing = e / 100.0;
                                 }
                             });
+                            fila(ui, "", |ui| {
+                                ui.checkbox(&mut a.antialias, "Bordes suaves (antialias)");
+                            });
+                        });
+                        seccion(ui, "Estabilización", true, |ui| {
+                            fila(ui, "Tipo", |ui| {
+                                egui::ComboBox::from_id_salt("estab_modo")
+                                    .selected_text(nombre_estabilizador(a.estabilizador))
+                                    .show_ui(ui, |ui| {
+                                        for m in [
+                                            ModoEstabilizador::Suavizado,
+                                            ModoEstabilizador::Cuerda,
+                                            ModoEstabilizador::Promedio,
+                                        ] {
+                                            ui.selectable_value(
+                                                &mut a.estabilizador,
+                                                m,
+                                                nombre_estabilizador(m),
+                                            )
+                                            .on_hover_text(ayuda_estabilizador(m));
+                                        }
+                                    });
+                            });
                             fila(ui, t::P_SUAVIZADO, |ui| {
                                 porcentaje(ui, &mut a.smoothing);
                             });
                             fila(ui, "", |ui| {
-                                ui.checkbox(&mut a.antialias, "Bordes suaves (antialias)");
+                                ui.checkbox(&mut a.estab_velocidad, "Ajustar por velocidad")
+                                    .on_hover_text(
+                                        "Los trazos rápidos se estabilizan menos y no se quedan atrás; los lentos salen limpios.",
+                                    );
+                            });
+                            fila(ui, "Corrección posterior", |ui| {
+                                porcentaje(ui, &mut a.correccion).on_hover_text(
+                                    "Al soltar, el trazo se rehace suavizando todo su recorrido.",
+                                );
+                            });
+                            fila(ui, "Salida afilada", |ui| {
+                                ui.add(
+                                    egui::Slider::new(&mut a.salida, 0.0..=400.0)
+                                        .max_decimals(0)
+                                        .suffix(" px"),
+                                );
                             });
                         });
                         seccion(ui, "Punta", true, |ui| {
@@ -1490,6 +1530,28 @@ fn fila(ui: &mut egui::Ui, texto: &str, f: impl FnOnce(&mut egui::Ui)) {
     ui.label(texto);
     ui.horizontal(f);
     ui.end_row();
+}
+
+fn nombre_estabilizador(m: ModoEstabilizador) -> &'static str {
+    match m {
+        ModoEstabilizador::Suavizado => "Suavizado",
+        ModoEstabilizador::Cuerda => "Cuerda (lazy)",
+        ModoEstabilizador::Promedio => "Promedio ponderado",
+    }
+}
+
+fn ayuda_estabilizador(m: ModoEstabilizador) -> &'static str {
+    match m {
+        ModoEstabilizador::Suavizado => {
+            "El trazo persigue al lápiz con algo de retraso, como en Clip Studio."
+        }
+        ModoEstabilizador::Cuerda => {
+            "El trazo solo avanza cuando el lápiz tira de él, como una cuerda: curvas largas muy limpias."
+        }
+        ModoEstabilizador::Promedio => {
+            "Media de las últimas muestras, como en Krita: quita el temblor sin cambiar el carácter del trazo."
+        }
+    }
 }
 
 fn nombre_angulo(m: ModoAngulo) -> &'static str {

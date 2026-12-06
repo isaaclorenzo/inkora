@@ -733,6 +733,24 @@ impl Activa {
         }
         etiqueta(ui, ic::WAVE_SINE, t::P_SUAVIZADO);
         porcentaje(ui, &mut a.smoothing);
+        {
+            use inkora_brush::ModoEstabilizador as M;
+            let corto = |m: M| match m {
+                M::Suavizado => "Suave",
+                M::Cuerda => "Cuerda",
+                M::Promedio => "Media",
+            };
+            egui::ComboBox::from_id_salt("barra_estab")
+                .selected_text(corto(a.estabilizador))
+                .width(64.0)
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut a.estabilizador, M::Suavizado, "Suavizado");
+                    ui.selectable_value(&mut a.estabilizador, M::Cuerda, "Cuerda (lazy)");
+                    ui.selectable_value(&mut a.estabilizador, M::Promedio, "Promedio ponderado");
+                })
+                .response
+                .on_hover_text("Tipo de estabilizador (más opciones en el editor del pincel)");
+        }
         ui.separator();
         ui.toggle_value(
             &mut a.size_pressure,
