@@ -181,7 +181,14 @@ impl Activa {
             .as_deref()
             .and_then(Path::parent)
             .map(Path::to_path_buf)
-            .or_else(|| self.prefs.carpeta.clone());
+            .or_else(|| self.prefs.carpeta.clone())
+            .or_else(|| {
+                // La primera vez: Documentos\Inkora (donde la busca la página
+                // de inicio).
+                let c = crate::inicio_ui::carpeta_trabajos()?;
+                std::fs::create_dir_all(&c).ok()?;
+                Some(c)
+            });
         match dir {
             Some(dir) => d.set_directory(dir),
             None => d,
@@ -331,6 +338,9 @@ impl Activa {
 
     /// Sustituye el documento abierto.
     pub(crate) fn poner_lienzo(&mut self, l: Lienzo) {
+        if self.pagina_inicio.abierta {
+            self.cerrar_inicio();
+        }
         self.lienzo = l;
         self.aplicar_historial();
         self.gesto = None;

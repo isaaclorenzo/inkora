@@ -69,16 +69,20 @@ pub fn boton_icono(ui: &mut egui::Ui, icono: &str, activo: bool, lado: f32) -> e
 impl Activa {
     pub(crate) fn interfaz(&mut self, ui: &mut egui::Ui) {
         self.menus(ui);
-        if self.paneles {
-            self.barra_opciones(ui);
-            self.barra_estado(ui);
-            self.barra_herramientas(ui);
-            self.panel_izquierdo(ui);
-            self.panel_derecho(ui);
+        if self.pagina_inicio.abierta {
+            self.pagina_inicio(ui);
+        } else {
+            if self.paneles {
+                self.barra_opciones(ui);
+                self.barra_estado(ui);
+                self.barra_herramientas(ui);
+                self.panel_izquierdo(ui);
+                self.panel_derecho(ui);
+            }
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE.fill(tema::fondo_trabajo(&self.prefs)))
+                .show(ui, |ui| self.lienzo_ui(ui));
         }
-        egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(tema::fondo_trabajo(&self.prefs)))
-            .show(ui, |ui| self.lienzo_ui(ui));
 
         self.seguir_color_texto();
         let ctx = ui.ctx().clone();
@@ -131,9 +135,18 @@ impl Activa {
         use Comando::*;
         egui::Panel::top("menus").show(ui, |ui| {
             egui::MenuBar::new().ui(ui, |ui| {
-                ui.label(RichText::new(ic::FEATHER).color(tema::ACENTO).size(16.0));
+                if ui
+                    .add(
+                        egui::Button::new(RichText::new(ic::HOUSE).color(tema::ACENTO).size(16.0))
+                            .frame(false),
+                    )
+                    .on_hover_text("Inicio: tus trabajos")
+                    .clicked()
+                {
+                    self.ejecutar(Inicio);
+                }
                 ui.menu_button("Archivo", |ui| {
-                    self.items(ui, &[Some(Nuevo), Some(Abrir)]);
+                    self.items(ui, &[Some(Inicio), None, Some(Nuevo), Some(Abrir)]);
                     let recientes = self.prefs.recientes.clone();
                     ui.add_enabled_ui(!recientes.is_empty(), |ui| {
                         ui.menu_button(format!("{}  Abrir reciente", ic::HOURGLASS), |ui| {

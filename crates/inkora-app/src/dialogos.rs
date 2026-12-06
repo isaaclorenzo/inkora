@@ -784,7 +784,7 @@ impl Activa {
         seguir
     }
 
-    fn crear_documento(&mut self, n: &Nuevo) {
+    pub(crate) fn crear_documento(&mut self, n: &Nuevo) {
         let papel = if n.transparente {
             Color::TRANSPARENT
         } else {

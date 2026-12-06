@@ -548,6 +548,47 @@ pub(crate) fn leer_dimensiones(ruta: &Path) -> Result<(u32, u32)> {
     ))
 }
 
+/// Lo que muestra la página de inicio de un documento, sin cargar sus capas.
+#[derive(Clone, Debug)]
+pub struct Vistazo {
+    pub ancho: u32,
+    pub alto: u32,
+    pub dpi: f32,
+    pub capas: usize,
+    /// Miniatura (RGBA, lado máximo 256 px), si el archivo la tiene.
+    pub miniatura: Option<(u32, u32, Vec<u8>)>,
+}
+
+/// Lee tamaño, número de capas y miniatura de un `.ink` (rápido: no toca
+/// los tiles).
+pub fn vistazo(ruta: &Path) -> Result<Vistazo> {
+    let (conn, _) = abrir_lectura(ruta)?;
+    let ancho = leer_meta_num(&conn, "ancho")?;
+    let alto = leer_meta_num(&conn, "alto")?;
+    let dpi = leer_meta_num::<f32>(&conn, "dpi")
+        .ok()
+        .filter(|d| d.is_finite() && *d > 0.0)
+        .unwrap_or(72.0);
+    let capas = conn
+        .query_row("SELECT count(*) FROM capas", [], |r| r.get::<_, i64>(0))
+        .unwrap_or(0)
+        .max(0) as usize;
+    let miniatura = conn
+        .query_row("SELECT png FROM miniatura LIMIT 1", [], |r| {
+            r.get::<_, Vec<u8>>(0)
+        })
+        .ok()
+        .and_then(|png| crate::imagen::decodificar_rgba(&png).ok())
+        .filter(|(w, h, _)| *w <= 1024 && *h <= 1024);
+    Ok(Vistazo {
+        ancho,
+        alto,
+        dpi,
+        capas,
+        miniatura,
+    })
+}
+
 fn decodificar_tile(datos: &[u8]) -> Result<Tile> {
     let Some(cabecera) = datos.first_chunk::<4>() else {
         bail!("bloque demasiado corto");
@@ -968,6 +1009,19 @@ mod tests {
         let (d2, _) = abrir(&ruta).unwrap();
         assert!(d2.layers[0].clip);
         let _ = fs::remove_file(&ruta);
+    }
+
+    #[test]
+    fn vistazo_lee_tamano_capas_y_miniatura() {
+        let ruta = ruta_unica("vistazo", "ink");
+        let d = documento_prueba();
+        Guardado::new().guardar(&d, &ruta).unwrap();
+        let v = vistazo(&ruta).unwrap();
+        assert_eq!((v.ancho, v.alto), (d.width, d.height));
+        assert_eq!(v.capas, d.layers.len());
+        let (w, h, px) = v.miniatura.expect("miniatura");
+        assert!(w > 0 && h > 0 && px.len() == (w * h * 4) as usize);
+        assert!(vistazo(&ruta.with_extension("no-existe")).is_err());
     }
 
     #[test]

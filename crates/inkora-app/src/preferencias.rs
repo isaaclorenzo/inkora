@@ -101,6 +101,11 @@ pub struct Preferencias {
     /// Familias usadas hace poco (la primera, la última).
     pub fuentes_recientes: Vec<String>,
     pub fuentes_favoritas: Vec<String>,
+
+    // Página de inicio
+    pub inicio_al_arrancar: bool,
+    /// Trabajos quitados de la página de inicio (los archivos siguen ahí).
+    pub inicio_ocultos: Vec<PathBuf>,
 }
 
 impl Default for Preferencias {
@@ -138,6 +143,8 @@ impl Default for Preferencias {
             texto_tam: 48.0,
             fuentes_recientes: Vec::new(),
             fuentes_favoritas: Vec::new(),
+            inicio_al_arrancar: true,
+            inicio_ocultos: Vec::new(),
         }
     }
 }
@@ -188,7 +195,7 @@ impl Preferencias {
         if self.curva.len() < 2 {
             self.curva = vec![(0.0, 0.0), (1.0, 1.0)];
         }
-        self.recientes.truncate(12);
+        self.recientes.truncate(30);
         self
     }
 
@@ -214,7 +221,7 @@ impl Preferencias {
     pub fn reciente(&mut self, ruta: &std::path::Path) {
         self.recientes.retain(|r| r != ruta);
         self.recientes.insert(0, ruta.to_path_buf());
-        self.recientes.truncate(12);
+        self.recientes.truncate(30);
     }
 }
 

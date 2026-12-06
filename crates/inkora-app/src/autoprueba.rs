@@ -42,6 +42,7 @@ fn omitir(c: Comando) -> bool {
             | ImportarReferencia
             | ImportarPinceles
             | ImportarFuente
+            | Inicio
             | ExportarPng
             | ExportarJpg
             | Salir

@@ -15,7 +15,7 @@ pub use imagen::{
     decodificar_rgba, exportar_jpg, exportar_png, exportar_regiones, importar_imagen, leer_rgba,
     png_rgba, rgba_a_tiles,
 };
-pub use nativo::{Guardado, abrir};
+pub use nativo::{Guardado, Vistazo, abrir, vistazo};
 pub use recuperacion::{
     Recuperable, borrar_recuperacion, carpeta_recuperacion, listar_recuperables,
 };

@@ -110,6 +110,13 @@ impl Activa {
         self.window.request_redraw();
         let h = &mut self.herramientas;
         match c {
+            Inicio => {
+                if self.pagina_inicio.abierta {
+                    self.cerrar_inicio();
+                } else {
+                    self.abrir_inicio();
+                }
+            }
             Nuevo => self.dialogo = Some(Dialogo::nuevo(&self.prefs, &self.lienzo)),
             Deshacer => {
                 if self.lienzo.transformacion.is_some() {

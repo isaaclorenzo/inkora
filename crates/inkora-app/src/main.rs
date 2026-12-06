@@ -12,6 +12,7 @@ mod dialogos;
 mod gfx;
 mod herramientas;
 mod iconos;
+mod inicio_ui;
 mod interfaz;
 mod lienzo;
 mod manga_ui;

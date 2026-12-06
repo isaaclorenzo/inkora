@@ -180,6 +180,7 @@ pub(crate) struct Activa {
     pub(crate) recuperables: Vec<inkora_io::Recuperable>,
     pub(crate) titulo_actual: String,
     pub(crate) fuentes_ui: crate::texto_ui::SelectorFuentes,
+    pub(crate) pagina_inicio: crate::inicio_ui::Inicio,
 }
 
 impl ApplicationHandler for App {
@@ -191,6 +192,9 @@ impl ApplicationHandler for App {
             Ok(mut a) => {
                 if let Some(r) = self.abrir.take() {
                     a.abrir_ruta(&r);
+                } else if a.prefs.inicio_al_arrancar && a.autoprueba.is_none() {
+                    // Sin archivo que abrir: la página de inicio.
+                    a.abrir_inicio();
                 }
                 self.activa = Some(a);
             }
@@ -502,6 +506,7 @@ impl Activa {
             recuperables: crate::archivo::recuperables(),
             titulo_actual: String::new(),
             fuentes_ui: Default::default(),
+            pagina_inicio: Default::default(),
         };
         activa.aplicar_historial();
         activa.titulo();
@@ -1253,6 +1258,14 @@ impl Activa {
     /// Intro, Esc y flechas mientras se transforma o se hace un lazo poligonal.
     fn tecla_contexto(&mut self, key: egui::Key, m: egui::Modifiers) -> bool {
         use egui::Key as K;
+        if self.pagina_inicio.abierta {
+            if key == K::Escape {
+                self.cerrar_inicio();
+                return true;
+            }
+            // Con la página de inicio delante, el lienzo no recibe teclas.
+            return !m.command && !m.ctrl;
+        }
         if self.lienzo.transformacion.is_some() {
             match key {
                 K::Enter => {

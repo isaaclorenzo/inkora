@@ -201,6 +201,7 @@ comandos! {
     ImportarCapa => ("archivo.importar_capa", Archivo, "Importar imagen como capa…", ic::FILE_IMAGE, ["Ctrl+Mayús+O"], false),
     ImportarReferencia => ("archivo.importar_referencia", Archivo, "Añadir imagen de referencia…", ic::IMAGES, [], false),
     ImportarPinceles => ("archivo.importar_pinceles", Archivo, "Importar pinceles…", ic::PAINT_BRUSH, [], false),
+    Inicio => ("archivo.inicio", Archivo, "Inicio", ic::HOUSE, [], false),
     ImportarFuente => ("archivo.importar_fuente", Archivo, "Importar fuente…", ic::TEXT_AA, [], false),
     ExportarPng => ("archivo.exportar_png", Archivo, "Exportar como PNG…", ic::EXPORT, ["Ctrl+Mayús+Alt+W"], false),
     ExportarJpg => ("archivo.exportar_jpg", Archivo, "Exportar como JPG…", ic::EXPORT, [], false),
