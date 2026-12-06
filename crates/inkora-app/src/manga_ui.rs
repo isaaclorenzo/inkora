@@ -316,7 +316,7 @@ impl Gen {
 pub struct Generador {
     pub generador: Gen,
     /// Capa nueva donde se ve la vista previa.
-    capa: Option<usize>,
+    pub(crate) capa: Option<usize>,
     mostrado: Option<Gen>,
 }
 
@@ -556,7 +556,7 @@ impl Activa {
                     if ui.button("Aceptar").clicked() {
                         resultado = Some(true);
                     }
-                    if ui.button("Cancelar").clicked() {
+                    if ui.button("Cancelar").clicked() || crate::dialogos::esc_pulsado(ui.ctx()) {
                         resultado = Some(false);
                     }
                 });
@@ -571,7 +571,10 @@ impl Activa {
             Some(false) => {
                 self.lienzo.cancelar_previa();
                 if g.capa.is_some() {
+                    // Se quita la capa que creó el generador, sin dejar
+                    // rastro en el historial.
                     self.lienzo.deshacer();
+                    self.lienzo.historial.clear_redo();
                 }
                 false
             }

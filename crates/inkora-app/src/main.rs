@@ -5,6 +5,7 @@
 mod acciones;
 mod app;
 mod archivo;
+mod autoprueba;
 mod comandos;
 mod depuracion;
 mod dialogos;

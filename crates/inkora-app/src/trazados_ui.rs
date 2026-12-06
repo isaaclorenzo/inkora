@@ -254,11 +254,22 @@ impl Activa {
         }
     }
 
+    /// Máscara del trazado activo, o un aviso si no encierra nada.
+    fn mascara_trazado(&mut self) -> Option<inkora_core::Mask> {
+        let i = self.trazado_activo()?;
+        let m = self.lienzo.doc.trazados[i].mascara(self.lienzo.bounds());
+        if m.is_empty() {
+            self.lienzo
+                .avisar("El trazado no encierra ninguna zona del lienzo (hacen falta 3 puntos)");
+            return None;
+        }
+        Some(m)
+    }
+
     pub(crate) fn trazado_a_seleccion(&mut self) {
-        let Some(i) = self.trazado_activo() else {
+        let Some(m) = self.mascara_trazado() else {
             return;
         };
-        let m = self.lienzo.doc.trazados[i].mascara(self.lienzo.bounds());
         let op = match (self.mods.shift_key(), self.mods.alt_key()) {
             (true, true) => inkora_core::MaskOp::Intersect,
             (true, false) => inkora_core::MaskOp::Add,
@@ -270,10 +281,9 @@ impl Activa {
     }
 
     fn rellenar_trazado(&mut self) {
-        let Some(i) = self.trazado_activo() else {
+        let Some(m) = self.mascara_trazado() else {
             return;
         };
-        let m = self.lienzo.doc.trazados[i].mascara(self.lienzo.bounds());
         let c = self.herramientas.color;
         self.lienzo.rellenar_mascara(&m, c, "Rellenar trazado");
     }

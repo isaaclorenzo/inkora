@@ -455,16 +455,21 @@ fn controles_filtro(ui: &mut egui::Ui, f: &mut Filtro) -> bool {
     c
 }
 
-/// Botones Aceptar / Cancelar alineados a la derecha.
+/// Esc pulsado en este fotograma (lo consume: nada más lo recibe).
+pub(crate) fn esc_pulsado(ctx: &egui::Context) -> bool {
+    ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+}
+
+/// Botones Aceptar / Cancelar alineados a la derecha. Esc también cancela.
 fn aceptar_cancelar(ui: &mut egui::Ui, texto_ok: &str) -> (bool, bool) {
     let mut ok = false;
-    let mut cancelar = false;
+    let mut cancelar = esc_pulsado(ui.ctx());
     ui.add_space(6.0);
     ui.allocate_ui_with_layout(
         egui::vec2(ui.available_width(), 26.0),
         egui::Layout::right_to_left(egui::Align::Center),
         |ui| {
-            cancelar = ui.button(t::B_CANCELAR).clicked();
+            cancelar |= ui.button(t::B_CANCELAR).clicked();
             ok = ui
                 .add(
                     egui::Button::new(RichText::new(texto_ok).strong())

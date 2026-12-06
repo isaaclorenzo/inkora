@@ -443,6 +443,13 @@ impl History {
         self.bytes
     }
 
+    /// Olvida los pasos que se podían rehacer.
+    pub fn clear_redo(&mut self) {
+        for e in self.redo.drain(..) {
+            self.bytes -= e.bytes;
+        }
+    }
+
     pub fn clear(&mut self) {
         self.undo.clear();
         self.redo.clear();

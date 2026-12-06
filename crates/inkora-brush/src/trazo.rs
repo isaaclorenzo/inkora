@@ -507,7 +507,9 @@ mod robustez {
             ("toque", vec![p(50.0, 50.0, 0.7, 0.0)]),
             (
                 "sin largo",
-                (0..20).map(|i| p(80.0, 80.0, 0.5, i as f64 * 0.01)).collect(),
+                (0..20)
+                    .map(|i| p(80.0, 80.0, 0.5, i as f64 * 0.01))
+                    .collect(),
             ),
             (
                 "fuera del lienzo",
@@ -546,7 +548,9 @@ mod robustez {
                     // Nada fuera del recorte del lienzo.
                     for c in grid.coords() {
                         assert!(
-                            !IRect::of_tile(c).intersect(&IRect::new(0, 0, 300, 200)).is_empty(),
+                            !IRect::of_tile(c)
+                                .intersect(&IRect::new(0, 0, 300, 200))
+                                .is_empty(),
                             "{} ({nombre}, {tam}px): tile fuera del lienzo {c:?}",
                             pincel.nombre
                         );

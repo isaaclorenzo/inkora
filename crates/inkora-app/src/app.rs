@@ -137,6 +137,8 @@ pub(crate) struct Activa {
     pub(crate) ultimo_punto: Option<(f64, f64)>,
     /// Vértices del lazo poligonal en curso (documento).
     pub(crate) poligono: Vec<(f32, f32)>,
+    /// Recorrido automático de comandos y herramientas (`INKORA_AUTOPRUEBA`).
+    pub(crate) autoprueba: Option<crate::autoprueba::Autoprueba>,
 
     pub(crate) paneles: bool,
     pub(crate) pantalla_completa: bool,
@@ -458,6 +460,7 @@ impl Activa {
             mods: ModifiersState::empty(),
             ultimo_punto: None,
             poligono: Vec::new(),
+            autoprueba: crate::autoprueba::Autoprueba::desde_entorno(),
             paneles: true,
             pantalla_completa: false,
             dialogo: None,
@@ -526,7 +529,7 @@ impl Activa {
 
     // ----- Entrada del lápiz y del ratón -------------------------------------
 
-    fn procesar(&mut self, s: PenSample, ppp: f32) {
+    pub(crate) fn procesar(&mut self, s: PenSample, ppp: f32) {
         let pos = egui::pos2((s.x / ppp as f64) as f32, (s.y / ppp as f64) as f32);
         let lapiz = s.kind == PointerKind::Pen;
         if lapiz {
@@ -1382,6 +1385,7 @@ impl Activa {
             self.procesar(s, ppp);
         }
 
+        self.autoprueba();
         let entrada = self.egui.take_egui_input(&self.window);
         let ctx = self.ctx.clone();
         let mut salida = ctx.run_ui(entrada, |ui| {
