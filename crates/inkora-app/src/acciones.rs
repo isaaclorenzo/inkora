@@ -25,6 +25,7 @@ impl Activa {
             CapaFusionarAbajo => d.active > 0,
             CapaBorrar => d.layers.len() > 1,
             CapaDesagrupar => capa.is_group(),
+            QuitarGuias => d.guias.is_some(),
             RepetirFiltro => self.ultimo_filtro.is_some(),
             Niveles | TonoSaturacion | BalanceColor | BrilloContraste | Desaturar | Invertir
             | Posterizar | Umbral | LuminosidadAOpacidad | Colorear | Desenfoque | Enfocar
@@ -176,6 +177,19 @@ impl Activa {
                 semilla: 1,
             }),
             Mosaico => self.abrir_filtro(Filtro::Mosaico { lado: 12 }),
+            NuevaTrama => self.abrir_generador(crate::manga_ui::Gen::trama_por_defecto()),
+            LineasConcentracion => {
+                let g = crate::manga_ui::Gen::concentracion(&self.lienzo);
+                self.abrir_generador(g);
+            }
+            LineasVelocidad => self.abrir_generador(crate::manga_ui::Gen::velocidad()),
+            Vinetas => {
+                let g = crate::manga_ui::Gen::vinetas(&self.lienzo, 9);
+                self.abrir_generador(g);
+            }
+            VerGuias => self.prefs.ver_guias = !self.prefs.ver_guias,
+            QuitarGuias => self.lienzo.poner_guias(None),
+            PanelComic => self.prefs.panel_comic = !self.prefs.panel_comic,
             RepetirFiltro => {
                 if let Some((f, n)) = self.ultimo_filtro {
                     self.lienzo.aplicar_filtro(&f, n);
@@ -270,7 +284,7 @@ impl Activa {
             Depuracion => self.ver_depuracion = !self.ver_depuracion,
 
             HMover | HMarco | HLazo | HVarita | HPincel | HBorrador | HRelleno | HDegradado
-            | HCuentagotas | HMano | HLupa | HGirar => {
+            | HCuentagotas | HMano | HLupa | HGirar | HPluma | HMesa => {
                 let nueva = match c {
                     HMover => Herramienta::Mover,
                     HMarco => Herramienta::Marco,
@@ -283,6 +297,8 @@ impl Activa {
                     HCuentagotas => Herramienta::Cuentagotas,
                     HMano => Herramienta::Mano,
                     HLupa => Herramienta::Lupa,
+                    HPluma => Herramienta::Pluma,
+                    HMesa => Herramienta::Mesa,
                     _ => Herramienta::GirarVista,
                 };
                 self.elegir_herramienta(nueva, true);

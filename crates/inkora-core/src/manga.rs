@@ -131,7 +131,7 @@ pub struct Trama {
 
 impl Trama {
     /// Cobertura (0..=1) en un punto, con `periodo` en píxeles.
-    fn cobertura(&self, x: f32, y: f32, periodo: f32) -> f32 {
+    pub fn cobertura(&self, x: f32, y: f32, periodo: f32) -> f32 {
         let d = self.densidad.clamp(0.0, 1.0);
         if d <= 0.0 {
             return 0.0;

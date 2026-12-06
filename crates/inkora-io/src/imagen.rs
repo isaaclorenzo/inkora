@@ -36,6 +36,39 @@ pub fn exportar_png(doc: &Document, ruta: &Path) -> Result<()> {
     })
 }
 
+/// Exporta zonas del documento (mesas de trabajo) a PNG, cada una en su
+/// archivo. Se compone una sola vez.
+pub fn exportar_regiones(
+    doc: &Document,
+    zonas: &[(inkora_core::IRect, std::path::PathBuf)],
+) -> Result<()> {
+    comprobar_tamano(doc)?;
+    let mut buf = componer(doc, doc.background.to_premul());
+    despremultiplicar(&mut buf);
+    let (w, h) = (doc.width as i32, doc.height as i32);
+    for (r, ruta) in zonas {
+        let r = r.intersect(&inkora_core::IRect::new(0, 0, w, h));
+        if r.width() <= 0 || r.height() <= 0 {
+            continue;
+        }
+        let mut sub = Vec::with_capacity((r.width() * r.height() * 4) as usize);
+        for y in r.y0..r.y1 {
+            let a = ((y * w + r.x0) * 4) as usize;
+            sub.extend_from_slice(&buf[a..a + (r.width() * 4) as usize]);
+        }
+        escribir_atomico(ruta, |wr| {
+            PngEncoder::new(wr).write_image(
+                &sub,
+                r.width() as u32,
+                r.height() as u32,
+                ExtendedColorType::Rgba8,
+            )?;
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
 /// Exporta el documento a JPG (calidad 92). Lo transparente se aplana sobre
 /// blanco.
 pub fn exportar_jpg(doc: &Document, ruta: &Path) -> Result<()> {

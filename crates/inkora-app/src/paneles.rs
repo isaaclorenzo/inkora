@@ -89,6 +89,18 @@ impl Activa {
                         titulo(ui, ic::HOURGLASS, t::PANEL_HISTORIAL);
                         self.panel_historial(ui);
                     });
+                // Manga y cómic: desplegable, encima del historial.
+                let abierto = self.prefs.panel_comic;
+                let mut p = egui::Panel::bottom("comic").resizable(abierto);
+                p = if abierto {
+                    p.default_size(300.0).size_range(120.0..=700.0)
+                } else {
+                    p.exact_size(30.0)
+                };
+                p.show(ui, |ui| {
+                    ui.add_space(4.0);
+                    self.panel_comic(ui);
+                });
                 ui.add_space(4.0);
                 titulo(ui, ic::STACK, t::PANEL_CAPAS);
                 self.panel_capas(ui);

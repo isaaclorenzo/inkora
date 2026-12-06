@@ -93,6 +93,18 @@ pub(crate) enum Gesto {
         inicio: (f64, f64),
         m0: Afin,
     },
+    Pluma {
+        trazado: usize,
+        nodo: usize,
+        que: crate::trazados_ui::AgarrePluma,
+        ultimo: (f32, f32),
+    },
+    Mesa {
+        mesa: usize,
+        que: crate::trazados_ui::AgarreMesa,
+        inicio: (f64, f64),
+        r0: inkora_core::IRect,
+    },
 }
 
 pub(crate) struct Activa {
@@ -672,6 +684,14 @@ impl Activa {
                     inicio: doc,
                     fin: doc,
                 },
+                Herramienta::Pluma => match self.pluma_presionar(doc) {
+                    Some(g) => g,
+                    None => return,
+                },
+                Herramienta::Mesa => match self.mesa_presionar(doc) {
+                    Some(g) => g,
+                    None => return,
+                },
                 Herramienta::Mover => {
                     if self.lienzo.empezar_transformacion(true) {
                         let m0 = self
@@ -870,6 +890,27 @@ impl Activa {
                     puntos.push(p);
                 }
             }
+            Gesto::Pluma {
+                trazado,
+                nodo,
+                que,
+                ultimo,
+            } => {
+                let (t, n, q, u) = (*trazado, *nodo, *que, *ultimo);
+                let nuevo = self.pluma_arrastrar(t, n, q, u, doc);
+                if let Some(Gesto::Pluma { ultimo, .. }) = self.gesto.as_mut() {
+                    *ultimo = nuevo;
+                }
+            }
+            Gesto::Mesa {
+                mesa,
+                que,
+                inicio,
+                r0,
+            } => {
+                let (m, q, i, r) = (*mesa, *que, *inicio, *r0);
+                self.mesa_arrastrar(m, q, i, r, doc);
+            }
             Gesto::Degradado { inicio, fin } => {
                 let mut f = doc;
                 if self.mods.shift_key() {
@@ -1043,6 +1084,7 @@ impl Activa {
                     self.lienzo.deseleccionar();
                 }
             }
+            Some(Gesto::Mesa { mesa, que, .. }) => self.mesa_soltar(mesa, que),
             Some(Gesto::Degradado { inicio, fin }) => {
                 if (fin.0 - inicio.0).abs() + (fin.1 - inicio.1).abs() < 1.0 {
                     self.lienzo.cancelar_previa();
@@ -1158,6 +1200,9 @@ impl Activa {
                 }
                 _ => {}
             }
+        }
+        if self.herramientas.activa == Herramienta::Pluma && self.pluma_tecla(key) {
+            return true;
         }
         if !self.poligono.is_empty() {
             match key {

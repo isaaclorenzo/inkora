@@ -173,7 +173,7 @@ fn nombre_de(r: &Path) -> String {
 }
 
 impl Activa {
-    fn dialogo_archivo(&self) -> FileDialog {
+    pub(crate) fn dialogo_archivo(&self) -> FileDialog {
         let d = FileDialog::new().set_parent(&*self.window);
         let dir = self
             .lienzo

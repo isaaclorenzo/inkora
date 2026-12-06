@@ -96,15 +96,8 @@ fn preajustes(u: Uso) -> &'static [Preajuste] {
             ("Cuadrado 3000", 3000, 3000, 300.0),
             ("Postal 10 × 15 cm", 1181, 1772, 300.0),
         ],
-        Uso::Comic => &[
-            ("Página de manga B5 (600 ppp)", 4299, 6071, 600.0),
-            ("Página de manga B4 (600 ppp)", 6071, 8598, 600.0),
-            ("Cómic americano", 1988, 3075, 300.0),
-            ("Cómic europeo (A4)", 2480, 3508, 300.0),
-            ("Webtoon (tira vertical)", 800, 12800, 72.0),
-            ("Tira cómica horizontal", 3000, 1000, 300.0),
-            ("Storyboard 16:9", 1920, 1080, 72.0),
-        ],
+        // Las páginas de cómic van aparte (llevan guías): ver `manga_ui`.
+        Uso::Comic => &[],
         Uso::Pantalla => &[
             ("Full HD 1920 × 1080", 1920, 1080, 72.0),
             ("4K 3840 × 2160", 3840, 2160, 72.0),
@@ -138,6 +131,8 @@ pub struct Nuevo {
     pub transparente: bool,
     pub estructura: Estructura,
     pub nombre_preajuste: String,
+    /// Página de cómic elegida (índice de `manga_ui::PAGINAS`): da las guías.
+    pub pagina: Option<usize>,
 }
 
 // ----- Otros diálogos ----------------------------------------------------------
@@ -195,6 +190,7 @@ pub enum Dialogo {
         props: LayerProps,
         antes: LayerProps,
     },
+    Generador(Box<crate::manga_ui::Generador>),
 }
 
 impl Dialogo {
@@ -211,6 +207,7 @@ impl Dialogo {
             transparente: false,
             estructura: Estructura::UnaCapa,
             nombre_preajuste: String::new(),
+            pagina: None,
         }))
     }
 
@@ -519,6 +516,7 @@ impl Activa {
                 Dialogo::Propiedades { i, props, antes } => {
                     self.dlg_propiedades(ctx, *i, props, antes)
                 }
+                Dialogo::Generador(g) => self.dlg_generador(ctx, g),
             };
             if seguir && self.dialogo.is_none() {
                 self.dialogo = Some(d);
@@ -583,6 +581,34 @@ impl Activa {
                         if let Some(k) = borrar {
                             self.prefs.preajustes.remove(k);
                         }
+                        if n.uso == Uso::Comic {
+                            for (k, p) in crate::manga_ui::PAGINAS.iter().enumerate() {
+                                let (w, h, dpi, _) = crate::manga_ui::pagina(k);
+                                let sel = n.pagina == Some(k) && n.ancho == w && n.alto == h;
+                                let b = egui::Button::selectable(
+                                    sel,
+                                    format!("{}\nacabado {} × {} mm · {dpi:.0} ppp", p.0, p.2[0], p.2[1]),
+                                )
+                                .min_size(egui::vec2(240.0, 0.0));
+                                if ui.add(b).on_hover_text(format!("{w} × {h} px con sangrado, acabado y marco interior")).clicked() {
+                                    n.ancho = w;
+                                    n.alto = h;
+                                    n.dpi = dpi;
+                                    n.pagina = Some(k);
+                                }
+                            }
+                            for &(nombre, w, h, dpi) in crate::manga_ui::DIGITALES {
+                                let sel = n.pagina.is_none() && n.ancho == w && n.alto == h;
+                                let b = egui::Button::selectable(sel, format!("{nombre}\n{w} × {h} px · {dpi:.0} ppp"))
+                                    .min_size(egui::vec2(240.0, 0.0));
+                                if ui.add(b).clicked() {
+                                    n.ancho = w;
+                                    n.alto = h;
+                                    n.dpi = dpi;
+                                    n.pagina = None;
+                                }
+                            }
+                        }
                         for &(nombre, w, h, dpi) in preajustes(n.uso) {
                             let sel = n.ancho == w && n.alto == h && (n.dpi - dpi).abs() < 0.5;
                             let b = egui::Button::selectable(
@@ -594,6 +620,7 @@ impl Activa {
                                 n.ancho = w;
                                 n.alto = h;
                                 n.dpi = dpi;
+                                n.pagina = None;
                             }
                         }
                     });
@@ -769,6 +796,12 @@ impl Activa {
             boceto.opacity = 0.5;
             doc.layers.push(boceto);
             doc.active = 2;
+        }
+        if let Some(k) = n.pagina {
+            let (w, h, dpi, g) = crate::manga_ui::pagina(k);
+            if (w, h) == (n.ancho, n.alto) && (dpi - n.dpi).abs() < 0.5 {
+                doc.guias = Some(g);
+            }
         }
         let mut l = Lienzo::desde(doc, None, Guardado::new());
         let nombre = n.nombre.trim();

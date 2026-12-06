@@ -154,6 +154,7 @@ pub enum Categoria {
     Capa,
     Seleccion,
     Filtro,
+    Comic,
     Vista,
     Herramienta,
     Pincel,
@@ -161,13 +162,14 @@ pub enum Categoria {
 }
 
 impl Categoria {
-    pub const TODAS: [Categoria; 10] = [
+    pub const TODAS: [Categoria; 11] = [
         Categoria::Archivo,
         Categoria::Edicion,
         Categoria::Imagen,
         Categoria::Capa,
         Categoria::Seleccion,
         Categoria::Filtro,
+        Categoria::Comic,
         Categoria::Vista,
         Categoria::Herramienta,
         Categoria::Pincel,
@@ -182,6 +184,7 @@ impl Categoria {
             Categoria::Capa => "Capa",
             Categoria::Seleccion => "Selección",
             Categoria::Filtro => "Filtro",
+            Categoria::Comic => "Cómic",
             Categoria::Vista => "Vista",
             Categoria::Herramienta => "Herramientas",
             Categoria::Pincel => "Pincel y color",
@@ -271,6 +274,13 @@ comandos! {
     Enfocar => ("filtro.enfocar", Filtro, "Máscara de enfoque…", ic::APERTURE, [], false),
     Ruido => ("filtro.ruido", Filtro, "Añadir ruido…", ic::SPARKLE, [], false),
     Mosaico => ("filtro.mosaico", Filtro, "Mosaico…", ic::GRID_FOUR, [], false),
+    NuevaTrama => ("comic.trama", Comic, "Trama…", ic::GRID_FOUR, ["Ctrl+Alt+T"], false),
+    LineasConcentracion => ("comic.concentracion", Comic, "Líneas de concentración…", ic::SUN, [], false),
+    LineasVelocidad => ("comic.velocidad", Comic, "Líneas de velocidad…", ic::ROWS, [], false),
+    Vinetas => ("comic.vinetas", Comic, "Viñetas…", ic::LAYOUT, [], false),
+    VerGuias => ("comic.ver_guias", Comic, "Mostrar guías de página", ic::FRAME_CORNERS, ["Ctrl+;"], false),
+    QuitarGuias => ("comic.quitar_guias", Comic, "Quitar guías de página", ic::X, [], false),
+    PanelComic => ("comic.panel", Comic, "Panel Manga y cómic", ic::SIDEBAR_SIMPLE, ["F7"], false),
     RepetirFiltro => ("filtro.repetir", Filtro, "Repetir último filtro", ic::ARROWS_CLOCKWISE, ["Ctrl+Alt+F"], false),
 
     Acercar => ("vista.acercar", Vista, "Acercar", ic::MAGNIFYING_GLASS_PLUS, ["Ctrl+=", "Ctrl++", "+"], true),
@@ -298,6 +308,8 @@ comandos! {
     HMano => ("herramienta.mano", Herramienta, "Mano", ic::HAND, ["H"], false),
     HLupa => ("herramienta.lupa", Herramienta, "Lupa", ic::MAGNIFYING_GLASS, ["Z"], false),
     HGirar => ("herramienta.girar", Herramienta, "Girar vista", ic::COMPASS, ["R"], false),
+    HPluma => ("herramienta.pluma", Herramienta, "Pluma (trazados)", ic::BEZIER_CURVE, ["P"], false),
+    HMesa => ("herramienta.mesa", Herramienta, "Mesa de trabajo", ic::PICTURE_IN_PICTURE, ["Mayús+V"], false),
 
     PincelMenor => ("pincel.menor", Pincel, "Reducir tamaño del pincel", ic::MINUS_CIRCLE, ["["], true),
     PincelMayor => ("pincel.mayor", Pincel, "Aumentar tamaño del pincel", ic::PLUS_CIRCLE, ["]"], true),

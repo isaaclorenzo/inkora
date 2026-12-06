@@ -55,6 +55,10 @@ pub struct Transformacion {
 }
 
 pub struct Lienzo {
+    /// Trazado de la Pluma que se está editando y si admite puntos nuevos.
+    pub trazado_activo: Option<usize>,
+    pub trazado_abierto: bool,
+    pub mesa_activa: Option<usize>,
     pub doc: Document,
     pub historial: History,
     pub vista: Vista,
@@ -122,6 +126,9 @@ impl Lienzo {
             aviso: None,
             titulo: t::SIN_TITULO.to_string(),
             semilla: 1,
+            trazado_activo: None,
+            trazado_abierto: false,
+            mesa_activa: None,
         };
         l.actualizar_contorno();
         l
@@ -130,6 +137,11 @@ impl Lienzo {
     fn cambio(&mut self) {
         self.modificado = true;
         self.version += 1;
+    }
+
+    /// Para cambios que no pasan por el historial (trazados, mesas, guías).
+    pub fn marcar_modificado(&mut self) {
+        self.cambio();
     }
 
     pub fn avisar(&mut self, texto: impl Into<String>) {
@@ -422,6 +434,23 @@ impl Lienzo {
         let id = self.doc.new_layer_id();
         let nombre = self.nombre_capa();
         self.insertar(Layer::raster(id, nombre), t::HIS_NUEVA_CAPA);
+    }
+
+    /// Capa nueva encima de la activa para un generador (tramas, líneas,
+    /// viñetas). Devuelve su índice.
+    pub fn capa_generada(&mut self, nombre: &str) -> usize {
+        self.asentar();
+        let id = self.doc.new_layer_id();
+        self.insertar(Layer::raster(id, nombre), t::HIS_NUEVA_CAPA);
+        self.doc.active
+    }
+
+    /// Cambia las guías de página (no pasa por el historial).
+    pub fn poner_guias(&mut self, g: Option<inkora_core::Guias>) {
+        if self.doc.guias != g {
+            self.doc.guias = g;
+            self.cambio();
+        }
     }
 
     pub fn nueva_carpeta(&mut self) {
@@ -1181,6 +1210,25 @@ impl Lienzo {
         }
     }
 
+    /// Rellena una máscara (por ejemplo, la forma de un trazado) con un color.
+    pub fn rellenar_mascara(&mut self, m: &Mask, color: Color, nombre: &str) {
+        self.asentar();
+        let Some(capa) = self.capa_editable() else {
+            return;
+        };
+        let m = match &self.doc.selection {
+            Some(sel) => {
+                let mut x = m.clone();
+                x.combine(sel, MaskOp::Intersect);
+                x
+            }
+            None => m.clone(),
+        };
+        let la = self.doc.layers[capa].lock_alpha;
+        let r = fill::pintar_mascara(self.doc.layers[capa].grid(), &m, color.to_premul(), la);
+        self.aplicar_resultado(capa, r, nombre);
+    }
+
     /// Rellena la selección (o toda la capa) con un color.
     pub fn rellenar_seleccion(&mut self, color: Color) {
         self.asentar();
@@ -1461,6 +1509,7 @@ impl Lienzo {
         self.cancelar_previa();
         let antes = DocState::of(&self.doc);
         let clip = IRect::new(0, 0, ancho as i32, alto as i32);
+        self.mover_extras(&m);
         let identidad = m.es_identidad();
         let nuevas: Vec<Option<TileGrid>> = self
             .doc
@@ -1512,6 +1561,49 @@ impl Lienzo {
     }
 
     /// `ancla`: (0, 0) arriba a la izquierda, (0.5, 0.5) centro…
+    /// Guías, trazados y mesas siguen al lienzo cuando se gira o se recorta.
+    fn mover_extras(&mut self, m: &Afin) {
+        if m.es_identidad() {
+            return;
+        }
+        let caja = |r: IRect| {
+            let pts = [
+                m.aplicar((r.x0 as f64, r.y0 as f64)),
+                m.aplicar((r.x1 as f64, r.y0 as f64)),
+                m.aplicar((r.x1 as f64, r.y1 as f64)),
+                m.aplicar((r.x0 as f64, r.y1 as f64)),
+            ];
+            let x0 = pts.iter().map(|p| p.0).fold(f64::MAX, f64::min);
+            let y0 = pts.iter().map(|p| p.1).fold(f64::MAX, f64::min);
+            let x1 = pts.iter().map(|p| p.0).fold(f64::MIN, f64::max);
+            let y1 = pts.iter().map(|p| p.1).fold(f64::MIN, f64::max);
+            IRect::new(
+                x0.round() as i32,
+                y0.round() as i32,
+                x1.round() as i32,
+                y1.round() as i32,
+            )
+        };
+        if let Some(g) = &mut self.doc.guias {
+            g.acabado = caja(g.acabado);
+            g.marco = caja(g.marco);
+        }
+        for mesa in &mut self.doc.mesas {
+            mesa.rect = caja(mesa.rect);
+        }
+        let pt = |q: &mut (f32, f32)| {
+            let r = m.aplicar((q.0 as f64, q.1 as f64));
+            *q = (r.0 as f32, r.1 as f32);
+        };
+        for t in &mut self.doc.trazados {
+            for n in &mut t.nodos {
+                pt(&mut n.p);
+                pt(&mut n.entrada);
+                pt(&mut n.salida);
+            }
+        }
+    }
+
     pub fn tamano_lienzo(&mut self, ancho: u32, alto: u32, ancla: (f64, f64)) {
         let dx = ((ancho as f64 - self.doc.width as f64) * ancla.0).round();
         let dy = ((alto as f64 - self.doc.height as f64) * ancla.1).round();

@@ -13,12 +13,14 @@ mod herramientas;
 mod iconos;
 mod interfaz;
 mod lienzo;
+mod manga_ui;
 mod paneles;
 mod preferencias;
 mod registro;
 mod sistema;
 mod tema;
 mod textos;
+mod trazados_ui;
 
 use std::time::Instant;
 

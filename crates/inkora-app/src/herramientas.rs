@@ -24,12 +24,15 @@ pub enum Herramienta {
     Mano,
     Lupa,
     GirarVista,
+    Pluma,
+    Mesa,
 }
 
 impl Herramienta {
     /// En el orden de la barra de herramientas (los `None` son separadores).
-    pub const BARRA: [Option<Herramienta>; 15] = [
+    pub const BARRA: [Option<Herramienta>; 17] = [
         Some(Herramienta::Mover),
+        Some(Herramienta::Mesa),
         Some(Herramienta::Marco),
         Some(Herramienta::Lazo),
         Some(Herramienta::Varita),
@@ -39,6 +42,7 @@ impl Herramienta {
         Some(Herramienta::Relleno),
         Some(Herramienta::Degradado),
         Some(Herramienta::Cuentagotas),
+        Some(Herramienta::Pluma),
         None,
         Some(Herramienta::Mano),
         Some(Herramienta::Lupa),
@@ -60,6 +64,8 @@ impl Herramienta {
             Herramienta::Mano => Comando::HMano,
             Herramienta::Lupa => Comando::HLupa,
             Herramienta::GirarVista => Comando::HGirar,
+            Herramienta::Pluma => Comando::HPluma,
+            Herramienta::Mesa => Comando::HMesa,
         }
     }
 
@@ -154,6 +160,8 @@ pub struct Herramientas {
     pub lazo: ModoLazo,
     pub sel_op: MaskOp,
     pub sel_suave: bool,
+    /// Contornear trazados con entrada y salida afiladas.
+    pub simular_presion: bool,
     pub tolerancia: f32,
     pub contiguo: bool,
     pub muestra: Muestra,
@@ -198,6 +206,7 @@ impl Herramientas {
             lazo: ModoLazo::Libre,
             sel_op: MaskOp::Replace,
             sel_suave: true,
+            simular_presion: true,
             tolerancia: p.tolerancia,
             contiguo: true,
             muestra: Muestra::Capa,

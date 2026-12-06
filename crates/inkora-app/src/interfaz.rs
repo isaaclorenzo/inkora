@@ -339,6 +339,23 @@ impl Activa {
                         &[Some(Desenfoque), Some(Enfocar), Some(Ruido), Some(Mosaico)],
                     );
                 });
+                ui.menu_button("Cómic", |ui| {
+                    self.items(
+                        ui,
+                        &[
+                            Some(NuevaTrama),
+                            Some(LineasConcentracion),
+                            Some(LineasVelocidad),
+                            Some(Vinetas),
+                            None,
+                        ],
+                    );
+                    let g = self.prefs.ver_guias;
+                    self.item_casilla(ui, VerGuias, g);
+                    self.items(ui, &[Some(QuitarGuias), None]);
+                    let p = self.prefs.panel_comic;
+                    self.item_casilla(ui, PanelComic, p);
+                });
                 ui.menu_button("Vista", |ui| {
                     self.items(
                         ui,
@@ -552,6 +569,8 @@ impl Activa {
                     Herramienta::Relleno => {
                         self.opciones_region(ui, true);
                     }
+                    Herramienta::Pluma => self.opciones_pluma(ui),
+                    Herramienta::Mesa => self.opciones_mesa(ui),
                     Herramienta::Degradado => {
                         use inkora_core::fill::TipoDegradado as T;
                         let d = &mut self.herramientas.degradado;
@@ -851,6 +870,7 @@ impl Activa {
         };
 
         self.hormigas(&painter, &a_pant, ui.ctx());
+        self.dibujar_extras(&painter, &a_pant);
         self.guias_gesto(&painter, &a_pant);
         self.guias_transformacion(&painter, &a_pant);
         self.aviso(&painter, rect, ui.ctx());

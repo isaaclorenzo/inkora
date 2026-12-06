@@ -90,6 +90,10 @@ pub struct Preferencias {
     pub color: [u8; 3],
     pub color_secundario: [u8; 3],
     pub muestras: Vec<[u8; 3]>,
+
+    // Cómic y manga
+    pub ver_guias: bool,
+    pub panel_comic: bool,
 }
 
 impl Default for Preferencias {
@@ -121,6 +125,8 @@ impl Default for Preferencias {
             color: [20, 20, 26],
             color_secundario: [255, 255, 255],
             muestras: Vec::new(),
+            ver_guias: true,
+            panel_comic: true,
         }
     }
 }

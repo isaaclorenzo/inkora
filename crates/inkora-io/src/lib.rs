@@ -12,8 +12,8 @@ pub mod pinceles;
 mod recuperacion;
 
 pub use imagen::{
-    decodificar_rgba, exportar_jpg, exportar_png, importar_imagen, leer_rgba, png_rgba,
-    rgba_a_tiles,
+    decodificar_rgba, exportar_jpg, exportar_png, exportar_regiones, importar_imagen, leer_rgba,
+    png_rgba, rgba_a_tiles,
 };
 pub use nativo::{Guardado, abrir};
 pub use recuperacion::{
