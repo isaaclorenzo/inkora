@@ -992,7 +992,9 @@ impl Activa {
         egui::Window::new(sin_puntos(nombre))
             .collapsible(false)
             .resizable(false)
-            .default_pos(ctx.content_rect().right_top() + egui::vec2(-360.0, 90.0))
+            .default_pos(
+                ctx.content_rect().right_top() + egui::vec2(-self.prefs.ancho_panel - 380.0, 90.0),
+            )
             .show(ctx, |ui| {
                 ui.set_min_width(300.0);
                 controles_filtro(ui, filtro);
@@ -1591,6 +1593,8 @@ impl Activa {
         egui::Window::new(format!("{} {}", ic::KEYBOARD, Comando::VerAtajos.nombre()))
             .collapsible(false)
             .default_size([620.0, 560.0])
+            .pivot(egui::Align2::CENTER_CENTER)
+            .default_pos(ctx.content_rect().center())
             .open(&mut self.ver_atajos)
             .show(ctx, |ui| {
                 if ui

@@ -1398,7 +1398,7 @@ impl Activa {
             .open(&mut abierto)
             .default_size([340.0, 380.0])
             // Junto al panel de capas, sin tapar el color ni los pinceles.
-            .default_pos(ctx.content_rect().right_top() + egui::vec2(-680.0, 90.0))
+            .default_pos(ctx.content_rect().right_top() + egui::vec2(-self.prefs.ancho_panel - 360.0, 90.0))
             .resizable(true)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {

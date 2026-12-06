@@ -1181,6 +1181,12 @@ impl Activa {
             self.gesto = None;
             return true;
         }
+        // Esc cierra las ventanas flotantes de consulta.
+        if key == K::Escape && (self.ver_atajos || self.ver_acerca) {
+            self.ver_atajos = false;
+            self.ver_acerca = false;
+            return true;
+        }
         // Flechas con la herramienta Mover: empujar 1 px (10 con Mayús).
         if self.herramientas.activa == Herramienta::Mover && !m.command && !m.ctrl {
             let paso = if m.shift { 10.0 } else { 1.0 };
