@@ -1,0 +1,4 @@
+[target.x86_64-pc-windows-gnu]
+# Un único .exe portable: sin libgcc/libwinpthread como DLL aparte.
+# x86-64-v2 (SSE4.2/POPCNT) lo cumple cualquier CPU desde ~2009.
+rustflags = ["-C", "target-feature=+crt-static", "-C", "target-cpu=x86-64-v2"]

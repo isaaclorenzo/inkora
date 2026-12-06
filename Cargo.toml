@@ -1,0 +1,61 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+authors = ["Inkora"]
+
+[workspace.dependencies]
+inkora-core = { path = "crates/inkora-core" }
+inkora-brush = { path = "crates/inkora-brush" }
+inkora-input = { path = "crates/inkora-input" }
+inkora-render = { path = "crates/inkora-render" }
+inkora-io = { path = "crates/inkora-io" }
+
+egui = { version = "0.38", default-features = false, features = ["default_fonts"] }
+egui-winit = { version = "0.38", default-features = false, features = ["clipboard", "links"] }
+egui-wgpu = { version = "0.38", default-features = false, features = ["winit"] }
+egui_dock = { version = "0.23", features = ["serde"] }
+wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "dx12", "wgsl"] }
+winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
+raw-window-handle = "0.6"
+
+windows = "0.101"
+rusqlite = { version = "0.43", features = ["bundled"] }
+lz4_flex = "0.14"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+rfd = { version = "0.18", default-features = false, features = ["common-controls-v6"] }
+glam = "0.34"
+bytemuck = { version = "1.25", features = ["derive"] }
+rustc-hash = "2.1"
+rayon = "1.12"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"
+log = "0.4"
+anyhow = "1"
+embed-resource = "3"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+debug = false
+panic = "unwind"
+
+[profile.profiling]
+inherits = "release"
+strip = false
+debug = "line-tables-only"
+
+# Dependencias optimizadas también en desarrollo: el pincel debe ser usable en debug.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.dev]
+opt-level = 1
