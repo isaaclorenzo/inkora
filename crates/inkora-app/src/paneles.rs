@@ -1324,6 +1324,7 @@ impl Activa {
         let (hechos, deshechos) = self.lienzo.historial.names();
         if hechos.is_empty() && deshechos.is_empty() {
             ui.weak(t::HIS_VACIO);
+            ui.allocate_space(ui.available_size());
             return;
         }
         let hechos: Vec<String> = hechos.iter().map(|s| s.to_string()).collect();
@@ -1332,7 +1333,9 @@ impl Activa {
         let mut rehacer = 0;
         egui::ScrollArea::vertical()
             .id_salt("historial")
-            .max_height(220.0)
+            // Ocupa todo el panel: si se encoge al contenido, el panel
+            // también lo hace y apenas se ven dos o tres pasos.
+            .auto_shrink([false, false])
             .stick_to_bottom(true)
             .show(ui, |ui| {
                 let n = hechos.len();

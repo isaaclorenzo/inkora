@@ -166,7 +166,7 @@ impl Mask {
                     }
                 }
                 cruces.sort_by(|a, b| a.total_cmp(b));
-                for par in cruces.chunks_exact(2) {
+                for par in cruces.as_chunks::<2>().0 {
                     let a = (par[0] - caja.x0 as f32).max(0.0);
                     let b = (par[1] - caja.x0 as f32).min(ancho as f32);
                     if b <= a {

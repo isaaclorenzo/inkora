@@ -135,9 +135,11 @@ pub fn desde_imagen(datos: &[u8]) -> Result<Gris> {
 }
 
 pub fn mascara_rgba(w: usize, h: usize, rgba: &[u8]) -> Gris {
-    let con_alfa = rgba.chunks_exact(4).any(|p| p[3] < 250);
+    let con_alfa = rgba.as_chunks::<4>().0.iter().any(|p| p[3] < 250);
     let px = rgba
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|p| {
             let lum = (p[0] as u32 * 54 + p[1] as u32 * 183 + p[2] as u32 * 19) >> 8;
             if con_alfa { p[3] } else { (255 - lum) as u8 }
@@ -295,9 +297,9 @@ mod gimp {
         let px = match bytes {
             1 => datos.to_vec(),
             // Pincel de color: se usa el alfa.
-            4 => datos.chunks_exact(4).map(|p| p[3]).collect(),
+            4 => datos.as_chunks::<4>().0.iter().map(|p| p[3]).collect(),
             // GIMP 2.x con 16 bits por canal (versión 3): byte alto.
-            2 => datos.chunks_exact(2).map(|p| p[0]).collect(),
+            2 => datos.as_chunks::<2>().0.iter().map(|p| p[0]).collect(),
             b => bail!("formato de píxel de .gbr no soportado ({b} bytes)"),
         };
         Ok((
@@ -425,8 +427,10 @@ mod abr {
         let n = l.u32()? as usize;
         let b = l.bytes(n * 2)?;
         let u: Vec<u16> = b
-            .chunks_exact(2)
-            .map(|c| u16::from_be_bytes([c[0], c[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| u16::from_be_bytes(*c))
             .collect();
         Ok(String::from_utf16_lossy(&u)
             .trim_end_matches('\0')

@@ -78,6 +78,32 @@ jobs:
           path: target/release/*-instalador.exe
           retention-days: 14
 
+      # Instala en silencio, comprueba archivos, accesos y registro, y desinstala.
+      - name: Probar el instalador
+        shell: pwsh
+        run: |
+          $inst = Get-ChildItem target/release/*-instalador.exe | Select-Object -First 1
+          Start-Process $inst.FullName -ArgumentList '/S' -Wait
+          $dir = "$env:ProgramFiles\Inkora"
+          $menu = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Inkora.lnk"
+          if (-not (Test-Path "$dir\inkora.exe")) { throw "No se instaló inkora.exe" }
+          if (-not (Test-Path $menu)) { throw "Falta el acceso del menú Inicio" }
+          $ext = (Get-ItemProperty 'HKLM:\Software\Classes\.ink').'(default)'
+          if ($ext -ne 'Inkora.Documento') { throw "La extensión .ink no está asociada ($ext)" }
+          $abrir = (Get-ItemProperty 'HKLM:\Software\Classes\Inkora.Documento\shell\open\command').'(default)'
+          $icono = (Get-ItemProperty 'HKLM:\Software\Classes\Inkora.Documento\DefaultIcon').'(default)'
+          "Abrir .ink: $abrir"
+          "Icono .ink: $icono"
+          Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Inkora' |
+            Format-List DisplayName, DisplayVersion, Publisher, EstimatedSize, UninstallString
+          # El desinstalador de NSIS se copia a TEMP y vuelve enseguida: se espera a que termine.
+          Start-Process "$dir\desinstalar.exe" -ArgumentList '/S' -Wait
+          for ($i = 0; $i -lt 60 -and (Test-Path "$dir\inkora.exe"); $i++) { Start-Sleep 1 }
+          if (Test-Path "$dir\inkora.exe") { throw "La desinstalación dejó inkora.exe" }
+          if (Test-Path 'HKLM:\Software\Classes\Inkora.Documento') { throw "La desinstalación dejó la asociación" }
+          if (Test-Path $menu) { throw "La desinstalación dejó el acceso del menú Inicio" }
+          "Instalar y desinstalar: correcto"
+
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
