@@ -7,9 +7,14 @@ use crate::tip::{Gris, Punta, Textura};
 
 /// Ruido de valor periódico (repite cada `periodo` celdas) en 0..1.
 fn ruido(x: f32, y: f32, periodo: i32, semilla: u32) -> f32 {
+    ruido_xy(x, y, periodo, periodo, semilla)
+}
+
+/// Como [`ruido`], con un periodo distinto en cada eje.
+fn ruido_xy(x: f32, y: f32, px: i32, py: i32, semilla: u32) -> f32 {
     let h = |ix: i32, iy: i32| -> f32 {
-        let ix = ix.rem_euclid(periodo);
-        let iy = iy.rem_euclid(periodo);
+        let ix = ix.rem_euclid(px);
+        let iy = iy.rem_euclid(py);
         let mut v = (ix as u32).wrapping_mul(0x8DA6_B343)
             ^ (iy as u32).wrapping_mul(0xD816_3841)
             ^ semilla.wrapping_mul(0xCB1A_B31F);
@@ -39,6 +44,33 @@ fn fbm(x: f32, y: f32, lado: usize, base: i32, octavas: u32, semilla: u32) -> f3
         total += amp;
         amp *= 0.5;
         periodo *= 2;
+    }
+    s / total
+}
+
+/// Ruido fractal estirado: `base_x` y `base_y` celdas por imagen en cada eje.
+/// Para vetas: escalar las coordenadas de [`fbm`] rompería la repetición
+/// y la textura dejaría costuras en el lienzo.
+fn fbm_xy(
+    x: f32,
+    y: f32,
+    lado: usize,
+    base_x: i32,
+    base_y: i32,
+    octavas: u32,
+    semilla: u32,
+) -> f32 {
+    let mut s = 0.0;
+    let mut amp = 0.5;
+    let mut total = 0.0;
+    let (mut px, mut py) = (base_x, base_y);
+    for o in 0..octavas {
+        let (fx, fy) = (px as f32 / lado as f32, py as f32 / lado as f32);
+        s += ruido_xy(x * fx, y * fy, px, py, semilla + o) * amp;
+        total += amp;
+        amp *= 0.5;
+        px *= 2;
+        py *= 2;
     }
     s / total
 }
@@ -582,7 +614,7 @@ pub fn texturas() -> Vec<(&'static str, Textura)> {
         (
             "carbon",
             tex("Vetas de carbón", &|x, y| {
-                let n = fbm(x * 0.25, y * 2.0, lado, 16, 3, 6);
+                let n = fbm_xy(x, y, lado, 4, 32, 3, 6);
                 suave(0.25, 0.75, n)
             }),
         ),
@@ -625,6 +657,40 @@ mod tests {
             let min = *t.img.px.iter().min().unwrap();
             let max = *t.img.px.iter().max().unwrap();
             assert!(max - min > 60, "textura plana: {id}");
+        }
+    }
+
+    /// Las texturas se repiten por el lienzo: el salto entre el último y el
+    /// primer píxel (de fila o de columna) no puede notarse más que el
+    /// salto normal entre vecinos, o se ven costuras.
+    #[test]
+    fn las_texturas_no_tienen_costuras() {
+        for (id, t) in texturas() {
+            let (w, h) = (t.img.w, t.img.h);
+            let px = |x: usize, y: usize| t.img.px[y * w + x] as f32;
+            // Cada eje se compara con el salto normal entre vecinos de ese eje
+            // (las texturas con vetas cambian más deprisa en un sentido).
+            let (mut normal_x, mut normal_y, mut costura_x, mut costura_y) = (0.0, 0.0, 0.0, 0.0);
+            for y in 0..h {
+                for x in 0..w {
+                    normal_x += (px((x + 1) % w, y) - px(x, y)).abs();
+                    normal_y += (px(x, (y + 1) % h) - px(x, y)).abs();
+                }
+                costura_x += (px(0, y) - px(w - 1, y)).abs();
+            }
+            for x in 0..w {
+                costura_y += (px(x, 0) - px(x, h - 1)).abs();
+            }
+            let (normal_x, normal_y) = (normal_x / (w * h) as f32, normal_y / (w * h) as f32);
+            let (costura_x, costura_y) = (costura_x / h as f32, costura_y / w as f32);
+            assert!(
+                costura_x <= normal_x * 2.0 + 3.0,
+                "{id}: costura vertical {costura_x:.1} (normal {normal_x:.1})"
+            );
+            assert!(
+                costura_y <= normal_y * 2.0 + 3.0,
+                "{id}: costura horizontal {costura_y:.1} (normal {normal_y:.1})"
+            );
         }
     }
 
