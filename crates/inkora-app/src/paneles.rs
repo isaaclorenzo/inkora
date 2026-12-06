@@ -1065,6 +1065,9 @@ impl Activa {
         let mut soltar: Option<(usize, usize, Soltar)> = None;
         let mut renombrar_fin = None;
         let mut menu: Option<(usize, Comando)> = None;
+        // Los botones se ejecutan al final: borrar o crear capas a mitad del
+        // dibujo dejaría la lista recorriendo índices que ya no existen.
+        let mut boton = None;
         egui::Panel::bottom("botones_capas").show(ui, |ui| {
             ui.add_space(3.0);
             ui.horizontal(|ui| {
@@ -1092,7 +1095,7 @@ impl Activa {
                     })
                     .clicked()
                     {
-                        self.ejecutar(c);
+                        boton = Some(c);
                     }
                 }
             });
@@ -1410,6 +1413,9 @@ impl Activa {
         }
         if let Some((i, c)) = menu {
             self.lienzo.activar_capa(i);
+            self.ejecutar(c);
+        }
+        if let Some(c) = boton {
             self.ejecutar(c);
         }
     }

@@ -88,4 +88,12 @@ pub fn iniciar(inicio: Instant) {
     if log::set_logger(registro).is_ok() {
         log::set_max_level(nivel);
     }
+    // Un fallo queda en el registro con su origen, aunque no haya consola.
+    let previo = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let pila = std::backtrace::Backtrace::force_capture();
+        log::error!("PÁNICO: {info}\n{pila}");
+        log::logger().flush();
+        previo(info);
+    }));
 }

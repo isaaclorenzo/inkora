@@ -30,6 +30,8 @@ pub const DEP_TACTIL: &str = "Táctil";
 pub const SI: &str = "sí";
 pub const NO: &str = "no";
 
+pub const ERROR_FATAL: &str = "Inkora encontró un error que se repite y tiene que cerrarse.\n\n\
+     Tu trabajo está a salvo: al volver a abrir Inkora podrás recuperarlo.";
 pub const ERROR_GPU: &str = "No se pudo iniciar el renderizado. Inkora necesita DirectX 12 \
 (o su renderizador por software WARP, incluido en Windows 10 y 11).";
 
@@ -208,6 +210,8 @@ pub const R_DESCARTAR_TODO: &str = "Descartar todo";
 pub const AV_CARPETA: &str = "Selecciona una capa: en una carpeta no se puede pintar.";
 pub const AV_BLOQUEADA: &str = "La capa está bloqueada.";
 pub const AV_OCULTA: &str = "La capa está oculta: muéstrala para pintar en ella.";
+pub const AV_FALLO_EVITADO: &str =
+    "Algo falló, pero Inkora siguió abierta. Se guardó una copia de seguridad por si acaso.";
 pub const AV_ULTIMA_CAPA: &str = "El documento necesita al menos una capa de dibujo.";
 pub const AV_FUSIONAR: &str = "No hay una capa debajo con la que combinar.";
 pub const AV_SIN_SELECCION: &str = "No hay ninguna selección.";

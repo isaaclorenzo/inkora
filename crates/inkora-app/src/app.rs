@@ -181,6 +181,8 @@ pub(crate) struct Activa {
     pub(crate) titulo_actual: String,
     pub(crate) fuentes_ui: crate::texto_ui::SelectorFuentes,
     pub(crate) pagina_inicio: crate::inicio_ui::Inicio,
+    /// Fallos recientes atrapados (para no quedarse en un bucle de errores).
+    pub(crate) fallos: Vec<Instant>,
 }
 
 impl ApplicationHandler for App {
@@ -222,7 +224,13 @@ impl ApplicationHandler for App {
                 return;
             }
             WindowEvent::RedrawRequested => {
-                a.dibujar(event_loop, self.inicio);
+                let inicio = self.inicio;
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    a.dibujar(event_loop, inicio)
+                }));
+                if r.is_err() {
+                    a.tras_fallo(event_loop);
+                }
                 return;
             }
             WindowEvent::Resized(size) => {
@@ -335,6 +343,33 @@ impl ApplicationHandler for App {
 }
 
 impl Activa {
+    /// Un fallo interno no cierra el programa: se guarda una copia de
+    /// seguridad, se deja el gesto en curso y se sigue. Si se repite sin
+    /// parar, se cierra con la copia lista para recuperarla al volver.
+    fn tras_fallo(&mut self, event_loop: &ActiveEventLoop) {
+        let ahora = Instant::now();
+        self.fallos
+            .retain(|t| ahora.duration_since(*t) < std::time::Duration::from_secs(10));
+        self.fallos.push(ahora);
+        self.gesto = None;
+        self.captura = Captura::Ninguna;
+        self.muestras.clear();
+        self.dialogo = None;
+        self.auto.de_emergencia(&self.lienzo);
+        if self.autoprueba.is_some() {
+            log::error!("AUTOPRUEBA: fallo interno");
+            log::logger().flush();
+            std::process::exit(1);
+        }
+        if self.fallos.len() >= 3 {
+            sistema::mensaje_error(t::ERROR_FATAL);
+            event_loop.exit();
+            return;
+        }
+        self.lienzo.avisar(t::AV_FALLO_EVITADO);
+        self.window.request_redraw();
+    }
+
     fn crear(event_loop: &ActiveEventLoop, inicio: Instant) -> anyhow::Result<Self> {
         let prefs = Preferencias::cargar();
         // Las fuentes del texto se cargan mientras se abre la ventana.
@@ -507,6 +542,7 @@ impl Activa {
             titulo_actual: String::new(),
             fuentes_ui: Default::default(),
             pagina_inicio: Default::default(),
+            fallos: Vec::new(),
         };
         activa.aplicar_historial();
         activa.titulo();
@@ -1442,10 +1478,19 @@ impl Activa {
         self.autoprueba();
         let entrada = self.egui.take_egui_input(&self.window);
         let ctx = self.ctx.clone();
+        // Un fallo dentro de la interfaz se atrapa aquí, para que egui cierre
+        // el fotograma con normalidad y la ventana siga respondiendo.
+        let mut fallo = false;
         let mut salida = ctx.run_ui(entrada, |ui| {
-            self.teclado(ui.ctx());
-            self.interfaz(ui);
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                self.teclado(ui.ctx());
+                self.interfaz(ui);
+            }));
+            fallo |= r.is_err();
         });
+        if fallo {
+            self.tras_fallo(event_loop);
+        }
         self.egui
             .handle_platform_output(&self.window, std::mem::take(&mut salida.platform_output));
 

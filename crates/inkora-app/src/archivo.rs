@@ -118,6 +118,30 @@ impl Autoguardado {
         Some(self.ultimo + self.intervalo)
     }
 
+    /// Copia de seguridad inmediata tras un fallo, sin esperar al intervalo.
+    pub(crate) fn de_emergencia(&mut self, l: &Lienzo) {
+        if let Some(h) = self.hilo.take() {
+            let _ = h.join();
+        }
+        if let Some(c) = self.ruta.parent() {
+            let _ = std::fs::create_dir_all(c);
+        }
+        let doc = l.doc.clone();
+        let ruta = self.ruta.clone();
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            Guardado::new().guardar(&doc, &ruta)
+        }));
+        match r {
+            Ok(Ok(())) => {
+                self.version = l.version;
+                log::info!("Copia de emergencia en {}", self.ruta.display());
+            }
+            Ok(Err(e)) => log::error!("No se pudo hacer la copia de emergencia: {e:#}"),
+            Err(_) => log::error!("La copia de emergencia también falló"),
+        }
+        self.guardado = Some(Guardado::new());
+    }
+
     /// Borra la copia de seguridad (cierre limpio o documento guardado).
     pub(crate) fn descartar(&mut self) {
         if let Some(h) = self.hilo.take() {
