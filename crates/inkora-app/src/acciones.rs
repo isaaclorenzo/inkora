@@ -356,6 +356,10 @@ impl Activa {
 
             VerAtajos => self.ver_atajos = !self.ver_atajos,
             Acerca => self.ver_acerca = true,
+            BuscarActualizaciones => {
+                let f = self.fuente_actualizaciones();
+                self.actualizador.buscar(f, true);
+            }
 
             Abrir | Guardar | GuardarComo | ImportarCapa | ImportarReferencia
             | ImportarPinceles | ImportarFuente | ExportarPng | ExportarJpg | Salir => {

@@ -10,6 +10,10 @@
 ;   - Asocia .ink (y el antiguo .inkora) con Inkora y su icono de documento.
 ;   - Aparece en "Aplicaciones instaladas" con su desinstalador.
 ;   - Al desinstalar pregunta si borrar también los ajustes y pinceles propios.
+;
+; Actualizar: Inkora lo ejecuta con /S /actualizar sobre la instalación que
+; hay. Se respetan las elecciones de la primera vez (escritorio, asociar
+; .ink) y el ejecutable en uso se aparta para poder sustituirlo.
 
 Unicode true
 ManifestDPIAware true
@@ -35,13 +39,15 @@ SetCompressor /SOLID lzma
 !include "x64.nsh"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
+!include "Sections.nsh"
+!include "nsDialogs.nsh"
 
 Name "${NOMBRE}"
 OutFile "${SALIDA}"
 InstallDir "$PROGRAMFILES64\${NOMBRE}"
 InstallDirRegKey HKLM "${CLAVE_APP}" "Carpeta"
 RequestExecutionLevel admin
-BrandingText "${NOMBRE} ${VERSION}"
+BrandingText "${NOMBRE} ${VERSION}  ·  dibuja, entinta y cuenta historias"
 
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey /LANG=1034 "ProductName" "${NOMBRE}"
@@ -56,7 +62,7 @@ VIAddVersionKey /LANG=1034 "LegalCopyright" "${EDITOR}"
 !define MUI_ICON "..\assets\inkora.ico"
 !define MUI_UNICON "..\assets\inkora.ico"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "asistente.bmp"
-!define MUI_UNWELCOMEFINISHPAGE_BITMAP "asistente.bmp"
+!define MUI_UNWELCOMEFINISHPAGE_BITMAP "adios.bmp"
 !define MUI_HEADERIMAGE
 !define MUI_HEADERIMAGE_RIGHT
 !define MUI_HEADERIMAGE_BITMAP "cabecera.bmp"
@@ -64,13 +70,25 @@ VIAddVersionKey /LANG=1034 "LegalCopyright" "${EDITOR}"
 !define MUI_ABORTWARNING
 !define MUI_COMPONENTSPAGE_SMALLDESC
 
-!define MUI_WELCOMEPAGE_TITLE "Bienvenido a ${NOMBRE} ${VERSION}"
-!define MUI_WELCOMEPAGE_TEXT "Este asistente instalará ${NOMBRE}, un estudio de ilustración digital ligero pensado para dibujar con tableta.$\r$\n$\r$\nSe recomienda cerrar ${NOMBRE} antes de continuar, si ya estaba abierto.$\r$\n$\r$\nPulsa Siguiente para continuar."
+!define MUI_WELCOMEPAGE_TITLE "¡Hola! Vamos a preparar tu estudio"
+!define MUI_WELCOMEPAGE_TEXT "${NOMBRE} ${VERSION} es un estudio de dibujo ligero para ilustración, cómic, manga y webtoon, pensado para dibujar con tableta.$\r$\n$\r$\nEn un momento tendrás tus pinceles, tus tintas, globos de diálogo, plantillas de página y casi trescientas tipografías listas para usar.$\r$\n$\r$\nSi ${NOMBRE} está abierto, ciérralo antes de seguir. Tus dibujos y ajustes no se tocan."
 
+!define MUI_COMPONENTSPAGE_TEXT_TOP "Elige cómo quieres tener ${NOMBRE}. Podrás cambiarlo más adelante volviendo a instalar."
+!define MUI_DIRECTORYPAGE_TEXT_TOP "${NOMBRE} se instalará en esta carpeta. Ocupa poco y no instala nada más."
+
+!define MUI_INSTFILESPAGE_FINISHHEADER_TEXT "Todo en su sitio"
+!define MUI_INSTFILESPAGE_FINISHHEADER_SUBTEXT "Tu estudio está montado."
+!define MUI_INSTFILESPAGE_ABORTHEADER_TEXT "La instalación se ha interrumpido"
+!define MUI_INSTFILESPAGE_ABORTHEADER_SUBTEXT "No pasa nada: puedes volver a intentarlo cuando quieras."
+
+!define MUI_FINISHPAGE_TITLE "¡Tu estudio está listo!"
+!define MUI_FINISHPAGE_TEXT "${NOMBRE} ya está instalada.$\r$\n$\r$\nCuando haya una versión nueva, ${NOMBRE} te avisará y se actualizará sola, sin desinstalar ni volver a pasar por aquí.$\r$\n$\r$\nQue disfrutes dibujando."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\inkora.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Abrir ${NOMBRE} ahora"
 !define MUI_FINISHPAGE_LINK "Carpeta de ajustes y pinceles propios"
 !define MUI_FINISHPAGE_LINK_LOCATION "$APPDATA\Inkora"
+
+!define MUI_UNCONFIRMPAGE_TEXT_TOP "Se quitará ${NOMBRE} de este equipo. Tus dibujos (.ink) se quedan donde están."
 
 ; --- Páginas ---------------------------------------------------------------
 
@@ -78,10 +96,14 @@ VIAddVersionKey /LANG=1034 "LegalCopyright" "${EDITOR}"
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW FinalAlMostrar
 !insertmacro MUI_PAGE_FINISH
 
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
+!define MUI_FINISHPAGE_TITLE "¡Hasta pronto!"
+!define MUI_FINISHPAGE_TEXT "${NOMBRE} se ha quitado de este equipo. Tus dibujos siguen donde los dejaste.$\r$\n$\r$\nGracias por dibujar con nosotros."
+!insertmacro MUI_UNPAGE_FINISH
 
 !insertmacro MUI_LANGUAGE "Spanish"
 
@@ -91,18 +113,28 @@ Section "${NOMBRE} (obligatorio)" SecPrograma
   SectionIn RO
   SetShellVarContext all
   SetOutPath "$INSTDIR"
+  DetailPrint "Mezclando las tintas…"
+  ; Si Inkora sigue abierta (se está actualizando desde ella), su ejecutable
+  ; se aparta: Windows deja renombrarlo aunque esté en uso.
+  Delete "$INSTDIR\inkora.old.exe"
+  IfFileExists "$INSTDIR\inkora.exe" 0 +2
+    Rename "$INSTDIR\inkora.exe" "$INSTDIR\inkora.old.exe"
   File "/oname=inkora.exe" "${EXE}"
+  ; Si sigue en uso, se borra en la próxima actualización.
+  Delete "$INSTDIR\inkora.old.exe"
   File "/oname=inkora.ico" "..\assets\inkora.ico"
   File "/oname=inkora_documento.ico" "..\assets\inkora_documento.ico"
   File "/oname=LICENCIA-iconos-phosphor.txt" "..\assets\LICENCIA-iconos-phosphor.txt"
 
   ; Tipografías libres (OFL / Apache) para la herramienta de texto, cada una
   ; con su licencia. Una actualización sustituye la carpeta entera.
+  DetailPrint "Colocando las tipografías en su caja…"
   RMDir /r "$INSTDIR\fuentes"
   SetOutPath "$INSTDIR\fuentes"
   File /r "..\assets\fuentes\*.*"
   SetOutPath "$INSTDIR"
 
+  DetailPrint "Afilando los lápices…"
   WriteUninstaller "$INSTDIR\desinstalar.exe"
   WriteRegStr HKLM "${CLAVE_APP}" "Carpeta" "$INSTDIR"
   WriteRegStr HKLM "${CLAVE_APP}" "Version" "${VERSION}"
@@ -160,6 +192,7 @@ Section "Asociar los archivos .ink con ${NOMBRE}" SecAsociar
   WriteRegStr HKLM "${CLAVE_APP}\Capabilities\FileAssociations" ".inkora" "${PROGID}"
   WriteRegStr HKLM "Software\RegisteredApplications" "${NOMBRE}" "${CLAVE_APP}\Capabilities"
   WriteRegDWORD HKLM "${CLAVE_APP}" "Asociado" 1
+  DetailPrint "Enseñando a Windows a reconocer tus dibujos .ink…"
 
   ; Que el Explorador repinte los iconos ya mismo.
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
@@ -168,6 +201,18 @@ SectionEnd
 Section "Acceso directo en el escritorio" SecEscritorio
   SetShellVarContext all
   CreateShortcut "$DESKTOP\${NOMBRE}.lnk" "$INSTDIR\inkora.exe" "" "$INSTDIR\inkora.exe" 0
+SectionEnd
+
+; Lo que se eligió, para respetarlo al actualizar.
+Section "-Recordar"
+  ${If} ${SectionIsSelected} ${SecEscritorio}
+    WriteRegDWORD HKLM "${CLAVE_APP}" "Escritorio" 1
+  ${Else}
+    WriteRegDWORD HKLM "${CLAVE_APP}" "Escritorio" 0
+  ${EndIf}
+  ${IfNot} ${SectionIsSelected} ${SecAsociar}
+    WriteRegDWORD HKLM "${CLAVE_APP}" "Asociado" 0
+  ${EndIf}
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
@@ -186,7 +231,31 @@ Function .onInit
   ReadRegStr $0 HKLM "${CLAVE_APP}" "Carpeta"
   ${If} $0 != ""
     StrCpy $INSTDIR $0
+    ; Ya instalada: se respetan las elecciones de entonces.
+    ReadRegDWORD $1 HKLM "${CLAVE_APP}" "Escritorio"
+    ${If} $1 == "0"
+      !insertmacro UnselectSection ${SecEscritorio}
+    ${EndIf}
+    ReadRegDWORD $1 HKLM "${CLAVE_APP}" "Asociado"
+    ${If} $1 == "0"
+      !insertmacro UnselectSection ${SecAsociar}
+    ${EndIf}
   ${EndIf}
+  ; Actualización desde Inkora: se le da un momento para cerrarse.
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/actualizar" $R1
+  ${IfNot} ${Errors}
+    Sleep 1500
+  ${EndIf}
+FunctionEnd
+
+; La última página lleva su propia ilustración («¡A dibujar!»).
+Function FinalAlMostrar
+  InitPluginsDir
+  File "/oname=$PLUGINSDIR\fin.bmp" "fin.bmp"
+  ${NSD_FreeImage} $mui.FinishPage.Image.Bitmap
+  ${NSD_SetImage} $mui.FinishPage.Image "$PLUGINSDIR\fin.bmp" $mui.FinishPage.Image.Bitmap
 FunctionEnd
 
 ; --- Desinstalador ---------------------------------------------------------
@@ -198,6 +267,7 @@ FunctionEnd
 Section "Uninstall"
   SetShellVarContext all
   Delete "$INSTDIR\inkora.exe"
+  Delete "$INSTDIR\inkora.old.exe"
   Delete "$INSTDIR\inkora.ico"
   Delete "$INSTDIR\inkora_documento.ico"
   Delete "$INSTDIR\LICENCIA-iconos-phosphor.txt"

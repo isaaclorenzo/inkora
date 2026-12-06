@@ -329,6 +329,7 @@ comandos! {
     MasOscuro => ("color.oscuro", Pincel, "Color un poco más oscuro", ic::MOON, [], true),
 
     VerAtajos => ("ayuda.atajos", Ayuda, "Lista de atajos", ic::KEYBOARD, ["F1"], false),
+    BuscarActualizaciones => ("ayuda.actualizar", Ayuda, "Buscar actualizaciones…", ic::ROCKET_LAUNCH, [], false),
     Acerca => ("ayuda.acerca", Ayuda, "Acerca de Inkora", ic::INFO, [], false),
 }
 

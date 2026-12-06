@@ -410,9 +410,30 @@ impl Activa {
                 ui.menu_button("Ayuda", |ui| {
                     self.items(
                         ui,
-                        &[Some(VerAtajos), Some(EditarAtajos), None, Some(Acerca)],
+                        &[
+                            Some(VerAtajos),
+                            Some(EditarAtajos),
+                            None,
+                            Some(BuscarActualizaciones),
+                            Some(Acerca),
+                        ],
                     );
                 });
+                if self.actualizador.hay_novedad() {
+                    let b = egui::Button::new(
+                        RichText::new(format!("{}  Versión nueva", ic::ROCKET_LAUNCH))
+                            .color(tema::ACENTO)
+                            .small(),
+                    )
+                    .frame(false);
+                    if ui
+                        .add(b)
+                        .on_hover_text("Hay una versión nueva de Inkora: clic para verla")
+                        .clicked()
+                    {
+                        self.actualizador.abierto = true;
+                    }
+                }
             });
         });
     }

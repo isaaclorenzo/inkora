@@ -530,6 +530,7 @@ impl Activa {
         self.dlg_recuperar(ctx);
         self.dlg_lista_atajos(ctx);
         self.dlg_acerca(ctx);
+        self.ventana_actualizar(ctx);
     }
 
     // ----- Nuevo documento ------------------------------------------------------
@@ -1318,6 +1319,25 @@ impl Activa {
                 .on_hover_text(
                     "Con el ratón, o con un lápiz que no envía presión, el grosor sigue \
                      a la velocidad y los pinceles conservan su carácter.",
+                );
+            });
+            egui::CollapsingHeader::new(
+                RichText::new(format!("{} Actualizaciones", ic::ROCKET_LAUNCH)).strong(),
+            )
+            .show(ui, |ui| {
+                ui.checkbox(
+                    &mut p.buscar_actualizaciones,
+                    "Buscar versiones nuevas al abrir Inkora (como mucho una vez al día)",
+                );
+                ui.label("Dirección de las versiones (vacía: la de fábrica)");
+                ui.add(
+                    egui::TextEdit::singleline(&mut p.fuente_actualizaciones)
+                        .hint_text(crate::actualizar::FUENTE_POR_DEFECTO)
+                        .desired_width(f32::INFINITY),
+                )
+                .on_hover_text(
+                    "La última versión de GitHub Releases o un JSON propio con \
+                     «version», «url» (del instalador) y «notas».",
                 );
             });
             egui::CollapsingHeader::new(

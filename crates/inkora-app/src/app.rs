@@ -195,6 +195,7 @@ pub(crate) struct Activa {
     pub(crate) fuentes_ui: crate::texto_ui::SelectorFuentes,
     /// Estilo elegido para las onomatopeyas.
     pub(crate) estilo_sfx: usize,
+    pub(crate) actualizador: crate::actualizar::Actualizador,
     pub(crate) pagina_inicio: crate::inicio_ui::Inicio,
     /// Fallos recientes atrapados (para no quedarse en un bucle de errores).
     pub(crate) fallos: Vec<Instant>,
@@ -557,11 +558,13 @@ impl Activa {
             titulo_actual: String::new(),
             fuentes_ui: Default::default(),
             estilo_sfx: 0,
+            actualizador: Default::default(),
             pagina_inicio: Default::default(),
             fallos: Vec::new(),
         };
         activa.aplicar_historial();
         activa.titulo();
+        activa.buscar_actualizaciones_al_arrancar();
         // Una ventana oculta no recibe WM_PAINT: el primer fotograma se dibuja a mano.
         activa.dibujar(event_loop, inicio);
         Ok(activa)

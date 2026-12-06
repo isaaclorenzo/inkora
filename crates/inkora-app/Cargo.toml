@@ -33,6 +33,7 @@ serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
 rayon.workspace = true
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier", "gzip"] }
 arboard = { version = "3", default-features = false, features = ["image-data"] }
 
 [target.'cfg(windows)'.dependencies]

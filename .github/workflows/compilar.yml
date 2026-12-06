@@ -3,6 +3,9 @@ name: Compilar
 on:
   push:
     branches: [main, 'claude/**']
+    # Una etiqueta v1.2.3 publica esa versión (con su instalador) en
+    # Releases: de ahí la descarga Inkora al actualizarse.
+    tags: ['v*']
   workflow_dispatch:
 
 concurrency:
@@ -16,6 +19,8 @@ env:
 jobs:
   windows:
     runs-on: windows-latest
+    permissions:
+      contents: write
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -99,6 +104,23 @@ jobs:
           "Icono .ink: $icono"
           Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Inkora' |
             Format-List DisplayName, DisplayVersion, Publisher, EstimatedSize, UninstallString
+          # Actualizar con Inkora abierta, como hace la propia aplicación, y
+          # sin el acceso del escritorio (que se había quitado): se respeta.
+          $escritorio = "$env:PUBLIC\Desktop\Inkora.lnk"
+          Remove-Item $escritorio -ErrorAction SilentlyContinue
+          Set-ItemProperty 'HKLM:\Software\Inkora' -Name Escritorio -Value 0 -Type DWord
+          $env:APPDATA = "$env:RUNNER_TEMP\roaming-act"
+          $env:LOCALAPPDATA = "$env:RUNNER_TEMP\local-act"
+          $abierta = Start-Process "$dir\inkora.exe" -PassThru
+          Start-Sleep 6
+          $antes = (Get-Item "$dir\inkora.exe").LastWriteTimeUtc
+          $act = Start-Process $inst.FullName -ArgumentList '/S', '/actualizar' -Wait -PassThru
+          if ($act.ExitCode -ne 0) { throw "La actualización falló (código $($act.ExitCode))" }
+          if (-not (Test-Path "$dir\inkora.exe")) { throw "La actualización dejó sin inkora.exe" }
+          if (Test-Path $escritorio) { throw "La actualización volvió a crear el acceso del escritorio" }
+          "Actualizar con Inkora abierta: correcto"
+          if (-not $abierta.HasExited) { Stop-Process $abierta -Force }
+          Start-Sleep 1
           # El desinstalador de NSIS se copia a TEMP y vuelve enseguida: se espera a que termine.
           Start-Process "$dir\desinstalar.exe" -ArgumentList '/S' -Wait
           for ($i = 0; $i -lt 60 -and (Test-Path "$dir\inkora.exe"); $i++) { Start-Sleep 1 }
@@ -167,3 +189,12 @@ jobs:
       # guardado) en release: reutilizan wgpu y egui ya compilados.
       - name: Pruebas de la aplicación
         run: cargo test --release -p inkora-app
+
+      - name: Publicar la versión
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $inst = (Get-ChildItem target/release/*-instalador.exe | Select-Object -First 1).FullName
+          gh release create $env:GITHUB_REF_NAME $inst --title "Inkora $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes-file NOVEDADES.md

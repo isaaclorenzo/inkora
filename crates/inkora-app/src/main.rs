@@ -3,6 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod acciones;
+mod actualizar;
 mod app;
 mod archivo;
 mod autoprueba;

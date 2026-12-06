@@ -1215,7 +1215,7 @@ dependencies = [
 
 [[package]]
 name = "inkora-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "arboard",
@@ -1239,6 +1239,7 @@ dependencies = [
  "serde",
  "serde_json",
  "toml",
+ "ureq",
  "wgpu",
  "windows-sys 0.61.2",
  "winit",
@@ -1246,7 +1247,7 @@ dependencies = [
 
 [[package]]
 name = "inkora-brush"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "image",
  "inkora-core",
@@ -1258,7 +1259,7 @@ dependencies = [
 
 [[package]]
 name = "inkora-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rayon",
  "rustc-hash 2.1.4",
@@ -1266,7 +1267,7 @@ dependencies = [
 
 [[package]]
 name = "inkora-input"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "windows-sys 0.61.2",
@@ -1274,7 +1275,7 @@ dependencies = [
 
 [[package]]
 name = "inkora-io"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "image",
@@ -1291,7 +1292,7 @@ dependencies = [
 
 [[package]]
 name = "inkora-render"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bytemuck",
  "inkora-core",
@@ -1301,7 +1302,7 @@ dependencies = [
 
 [[package]]
 name = "inkora-text"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "cosmic-text",

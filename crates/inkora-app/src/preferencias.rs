@@ -109,6 +109,13 @@ pub struct Preferencias {
 
     /// Presión simulada con el ratón.
     pub presion_raton: bool,
+
+    // Actualizaciones
+    pub buscar_actualizaciones: bool,
+    /// Última comprobación automática (segundos desde 1970).
+    pub ultima_busqueda: u64,
+    /// Dirección de la que leer la última versión (vacía: la de fábrica).
+    pub fuente_actualizaciones: String,
 }
 
 impl Default for Preferencias {
@@ -149,6 +156,9 @@ impl Default for Preferencias {
             inicio_al_arrancar: true,
             presion_raton: true,
             inicio_ocultos: Vec::new(),
+            buscar_actualizaciones: true,
+            ultima_busqueda: 0,
+            fuente_actualizaciones: String::new(),
         }
     }
 }
