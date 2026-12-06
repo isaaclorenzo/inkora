@@ -41,10 +41,13 @@ jobs:
 
       - name: Datos del ejecutable
         shell: pwsh
+        continue-on-error: true
         run: |
           $exe = Get-Item target/release/inkora.exe
           "Tamaño: {0:N2} MB" -f ($exe.Length / 1MB)
-          & dumpbin /dependents $exe.FullName 2>$null | Select-String "\.dll"
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
+          if ($dumpbin) { & $dumpbin.FullName /dependents $exe.FullName | Select-String "\.dll" }
 
       - uses: actions/upload-artifact@v4
         with:

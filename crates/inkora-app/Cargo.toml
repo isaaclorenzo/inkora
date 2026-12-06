@@ -11,7 +11,11 @@ name = "inkora"
 path = "src/main.rs"
 
 [dependencies]
+inkora-core.workspace = true
+inkora-brush.workspace = true
 inkora-input.workspace = true
+inkora-render.workspace = true
+rustc-hash.workspace = true
 egui.workspace = true
 egui-winit.workspace = true
 egui-wgpu.workspace = true

@@ -1,5 +1,8 @@
 //! Todos los textos visibles de la interfaz, en un único sitio.
 
+// Es un catálogo: puede haber textos preparados para pantallas que aún no los usan.
+#![allow(dead_code)]
+
 pub const NOMBRE_APP: &str = "Inkora";
 
 // Panel de depuración (F12)
@@ -29,3 +32,144 @@ pub const NO: &str = "no";
 
 pub const ERROR_GPU: &str = "No se pudo iniciar el renderizado. Inkora necesita DirectX 12 \
 (o su renderizador por software WARP, incluido en Windows 10 y 11).";
+
+// Herramientas
+pub const H_PINCEL: &str = "Pincel";
+pub const H_LAPIZ: &str = "Lápiz";
+pub const H_BORRADOR: &str = "Borrador";
+pub const H_CUENTAGOTAS: &str = "Cuentagotas";
+pub const H_MANO: &str = "Mano";
+pub const H_LUPA: &str = "Lupa";
+pub const H_GIRAR: &str = "Girar vista";
+pub const HERRAMIENTAS: &str = "Herramientas";
+
+// Propiedades de la herramienta
+pub const P_TAMANO: &str = "Tamaño";
+pub const P_TAMANO_MIN: &str = "Tamaño mín.";
+pub const P_OPACIDAD: &str = "Opacidad";
+pub const P_FLUJO: &str = "Flujo";
+pub const P_DUREZA: &str = "Dureza";
+pub const P_ESPACIADO: &str = "Espaciado";
+pub const P_SUAVIZADO: &str = "Suavizado";
+pub const P_PRESION: &str = "Presión →";
+pub const P_PRESION_TAMANO: &str = "tamaño";
+pub const P_PRESION_OPACIDAD: &str = "opacidad";
+pub const P_PRESION_FLUJO: &str = "flujo";
+pub const P_AYUDA_CUENTAGOTAS: &str =
+    "Pulsa en el lienzo para tomar un color (también Alt + clic con cualquier pincel).";
+pub const P_AYUDA_MANO: &str =
+    "Arrastra para desplazar (también Espacio + arrastrar o botón central).";
+pub const P_AYUDA_LUPA: &str =
+    "Arrastra arriba/abajo para acercar o alejar (también Ctrl + Espacio + arrastrar o la rueda).";
+pub const P_AYUDA_GIRAR: &str =
+    "Arrastra para girar la vista (también Mayús + Espacio + arrastrar).";
+
+// Paneles
+pub const PANEL_COLOR: &str = "Color";
+pub const PANEL_CAPAS: &str = "Capas";
+pub const PANEL_HISTORIAL: &str = "Historial";
+pub const COLOR_PRINCIPAL: &str = "Principal";
+pub const COLOR_SECUNDARIO: &str = "Secundario";
+pub const COLOR_INTERCAMBIAR: &str = "⇄";
+pub const COLOR_INTERCAMBIAR_AYUDA: &str = "Intercambiar colores (X)";
+pub const COLOR_RECIENTES: &str = "Recientes";
+pub const COLOR_HEX: &str = "Hex";
+pub const CAPA: &str = "Capa";
+pub const COPIA: &str = "copia";
+pub const CAPA_NUEVA: &str = "Nueva";
+pub const CAPA_DUPLICAR: &str = "Duplicar";
+pub const CAPA_BORRAR: &str = "Borrar";
+pub const CAPA_SUBIR: &str = "▲";
+pub const CAPA_BAJAR: &str = "▼";
+pub const CAPA_FUSIONAR: &str = "Fusionar abajo";
+pub const CAPA_OPACIDAD: &str = "Opacidad";
+pub const CAPA_VISIBLE: &str = "Mostrar u ocultar la capa";
+pub const CAPA_SUBIR_AYUDA: &str = "Subir la capa";
+pub const CAPA_BAJAR_AYUDA: &str = "Bajar la capa";
+
+// Pasos del historial
+pub const HIS_TRAZO: &str = "Trazo";
+pub const HIS_BORRAR: &str = "Borrado";
+pub const HIS_NUEVA_CAPA: &str = "Nueva capa";
+pub const HIS_DUPLICAR_CAPA: &str = "Duplicar capa";
+pub const HIS_BORRAR_CAPA: &str = "Borrar capa";
+pub const HIS_MOVER_CAPA: &str = "Mover capa";
+pub const HIS_FUSIONAR: &str = "Fusionar hacia abajo";
+pub const HIS_RENOMBRAR: &str = "Renombrar capa";
+pub const HIS_VISIBILIDAD: &str = "Visibilidad de capa";
+pub const HIS_OPACIDAD: &str = "Opacidad de capa";
+pub const HIS_VACIO: &str = "Sin cambios todavía";
+
+// Menús
+pub const M_ARCHIVO: &str = "Archivo";
+pub const M_NUEVO: &str = "Nuevo…";
+pub const M_SALIR: &str = "Salir";
+pub const M_EDITAR: &str = "Editar";
+pub const M_DESHACER: &str = "Deshacer";
+pub const M_REHACER: &str = "Rehacer";
+pub const M_CAPA: &str = "Capa";
+pub const M_VISTA: &str = "Vista";
+pub const M_AJUSTAR: &str = "Ajustar a la ventana";
+pub const M_TAMANO_REAL: &str = "Tamaño real (100 %)";
+pub const M_ACERCAR: &str = "Acercar";
+pub const M_ALEJAR: &str = "Alejar";
+pub const M_ESPEJO: &str = "Espejo horizontal";
+pub const M_ENDEREZAR: &str = "Restablecer giro";
+pub const M_PANELES: &str = "Mostrar paneles";
+pub const M_PANTALLA_COMPLETA: &str = "Pantalla completa";
+pub const M_DEPURACION: &str = "Panel de depuración";
+pub const M_AYUDA: &str = "Ayuda";
+pub const M_ATAJOS: &str = "Atajos de teclado";
+pub const M_ACERCA: &str = "Acerca de Inkora";
+
+// Diálogo de nuevo documento
+pub const N_TITULO: &str = "Nuevo documento";
+pub const N_ANCHO: &str = "Ancho";
+pub const N_ALTO: &str = "Alto";
+pub const N_PX: &str = " px";
+pub const N_PREAJUSTES: &str = "Preajustes";
+pub const N_FONDO: &str = "Fondo";
+pub const N_BLANCO: &str = "Blanco";
+pub const N_TRANSPARENTE: &str = "Transparente";
+pub const N_CREAR: &str = "Crear";
+pub const N_CANCELAR: &str = "Cancelar";
+pub const N_AVISO_CAMBIOS: &str = "Se perderán los cambios sin guardar del documento actual.";
+
+// Barra de estado
+pub const E_ZOOM: &str = "Zoom";
+pub const E_GIRO: &str = "Giro";
+pub const E_ESPEJO: &str = "espejo";
+pub const E_DOCUMENTO: &str = "Documento";
+pub const E_MEMORIA: &str = "RAM";
+pub const E_HISTORIAL: &str = "Historial";
+
+pub const ATAJOS: &[(&str, &str)] = &[
+    ("B / P / E", "Pincel / Lápiz / Borrador"),
+    ("I", "Cuentagotas (o Alt mantenido)"),
+    ("H / Z / R", "Mano / Lupa / Girar vista"),
+    ("[  ]", "Reducir / aumentar el tamaño del pincel"),
+    ("X", "Intercambiar color principal y secundario"),
+    (
+        "Espacio + arrastrar",
+        "Desplazar (también botón central o botón del lápiz)",
+    ),
+    ("Ctrl + Espacio + arrastrar", "Zoom"),
+    ("Mayús + Espacio + arrastrar", "Girar la vista"),
+    ("Rueda", "Zoom hacia el cursor (Mayús + rueda: girar)"),
+    ("+ / −", "Acercar / alejar"),
+    ("0", "Ajustar a la ventana"),
+    ("Ctrl + 1", "Tamaño real (100 %)"),
+    ("M", "Espejo horizontal de la vista"),
+    ("Ctrl + Z", "Deshacer"),
+    ("Ctrl + Mayús + Z / Ctrl + Y", "Rehacer"),
+    ("Ctrl + N", "Nuevo documento"),
+    ("Tab", "Ocultar o mostrar los paneles"),
+    ("F11", "Pantalla completa"),
+    ("F12", "Panel de depuración"),
+];
+
+pub const VERSION: &str = "Versión";
+pub const LEMA: &str = "Estudio de ilustración digital ultraligero.";
+
+pub const VERSION: &str = "Versión";
+pub const LEMA: &str = "Estudio de ilustración digital ultraligero.";

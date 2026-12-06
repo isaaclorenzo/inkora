@@ -5,6 +5,9 @@
 mod app;
 mod depuracion;
 mod gfx;
+mod herramientas;
+mod interfaz;
+mod lienzo;
 mod registro;
 mod sistema;
 mod tema;
