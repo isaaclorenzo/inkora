@@ -602,16 +602,52 @@ impl Activa {
         true
     }
 
+    /// Imagen del portapapeles del sistema. Acepta, por orden: una imagen
+    /// (capturas, navegadores, otros programas), archivos de imagen copiados
+    /// en el Explorador, una ruta a una imagen copiada como texto y el HTML
+    /// de un navegador que apunta a un archivo local. Si el sistema no
+    /// responde, se usa la copia interna.
     fn leer_portapapeles(&self) -> Option<(u32, u32, Vec<u8>)> {
-        let sistema = arboard::Clipboard::new().and_then(|mut c| c.get_image());
-        match sistema {
-            Ok(img) if img.width > 0 && img.height > 0 => {
-                Some((img.width as u32, img.height as u32, img.bytes.into_owned()))
+        // Otro programa puede tener el portapapeles abierto un instante.
+        let mut sistema = None;
+        for intento in 0..5 {
+            match arboard::Clipboard::new() {
+                Ok(c) => {
+                    sistema = Some(c);
+                    break;
+                }
+                Err(e) => {
+                    log::warn!("Portapapeles ocupado ({intento}): {e}");
+                    std::thread::sleep(std::time::Duration::from_millis(30));
+                }
             }
-            // Si el sistema tiene otra cosa (texto), no se pega lo interno.
-            Err(arboard::Error::ContentNotAvailable) => None,
-            _ => self.portapapeles.clone(),
         }
+        let Some(mut c) = sistema else {
+            return self.portapapeles.clone();
+        };
+        match c.get_image() {
+            Ok(img) if img.width > 0 && img.height > 0 => {
+                return Some((img.width as u32, img.height as u32, img.bytes.into_owned()));
+            }
+            Ok(_) | Err(arboard::Error::ContentNotAvailable) => {}
+            Err(e) => log::warn!("No se pudo leer la imagen del portapapeles: {e}"),
+        }
+        let mut rutas: Vec<PathBuf> = c.get().file_list().unwrap_or_default();
+        if let Ok(texto) = c.get_text() {
+            rutas.extend(rutas_en_texto(&texto));
+        }
+        if let Ok(html) = c.get().html() {
+            rutas.extend(rutas_en_html(&html));
+        }
+        for r in rutas {
+            if IMAGENES.contains(&extension(&r).as_str()) && r.is_file() {
+                match inkora_io::leer_rgba(&r) {
+                    Ok(img) => return Some(img),
+                    Err(e) => log::warn!("No se pudo leer {}: {e:#}", r.display()),
+                }
+            }
+        }
+        None
     }
 
     /// Dónde se pega: el centro de la selección o el de la vista.
@@ -669,9 +705,87 @@ impl Activa {
     }
 }
 
+/// Rutas de archivo en un texto copiado (una por línea, con o sin comillas,
+/// o como `file:///`).
+fn rutas_en_texto(texto: &str) -> Vec<PathBuf> {
+    texto
+        .lines()
+        .map(|l| l.trim().trim_matches('"').trim())
+        .filter(|l| !l.is_empty() && l.len() < 1024)
+        .map(|l| desde_url_archivo(l).unwrap_or_else(|| PathBuf::from(l)))
+        .collect()
+}
+
+/// `file:///C:/carpeta/a%20b.png` → `C:/carpeta/a b.png`.
+fn desde_url_archivo(s: &str) -> Option<PathBuf> {
+    let resto = s.strip_prefix("file://")?;
+    let resto = if resto.len() > 2 && resto.as_bytes()[2] == b':' {
+        &resto[1..] // /C:/… en Windows
+    } else {
+        resto
+    };
+    let mut bytes = Vec::with_capacity(resto.len());
+    let b = resto.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%'
+            && i + 2 < b.len()
+            && let Ok(v) = u8::from_str_radix(&resto[i + 1..i + 3], 16)
+        {
+            bytes.push(v);
+            i += 3;
+            continue;
+        }
+        bytes.push(b[i]);
+        i += 1;
+    }
+    Some(PathBuf::from(String::from_utf8_lossy(&bytes).into_owned()))
+}
+
+/// Archivos locales a los que apuntan las imágenes de un HTML copiado.
+fn rutas_en_html(html: &str) -> Vec<PathBuf> {
+    let mut v = Vec::new();
+    let mut resto = html;
+    while let Some(i) = resto.find("src=") {
+        resto = &resto[i + 4..];
+        let comilla = resto.chars().next().unwrap_or(' ');
+        if comilla != '"' && comilla != '\'' {
+            continue;
+        }
+        let Some(fin) = resto[1..].find(comilla) else {
+            break;
+        };
+        if let Some(r) = desde_url_archivo(&resto[1..1 + fin]) {
+            v.push(r);
+        }
+        resto = &resto[1 + fin..];
+    }
+    v
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rutas_del_portapapeles() {
+        assert_eq!(
+            rutas_en_texto("\"C:\\Dibujos\\gato.png\"\r\n"),
+            vec![PathBuf::from("C:\\Dibujos\\gato.png")]
+        );
+        assert_eq!(
+            desde_url_archivo("file:///C:/Mis%20dibujos/gato.png"),
+            Some(PathBuf::from("C:/Mis dibujos/gato.png"))
+        );
+        assert_eq!(
+            desde_url_archivo("file:///home/ana/a.png"),
+            Some(PathBuf::from("/home/ana/a.png"))
+        );
+        assert_eq!(
+            rutas_en_html("<img alt=x src=\"file:///C:/a%20b.jpg\"><img src='https://x/y.png'>"),
+            vec![PathBuf::from("C:/a b.jpg")]
+        );
+    }
 
     #[test]
     fn pid_del_autoguardado() {

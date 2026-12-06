@@ -1276,6 +1276,24 @@ impl Activa {
         }
         let eventos: Vec<egui::Event> = ctx.input(|i| i.events.clone());
         for e in eventos {
+            // egui se queda con Ctrl+C, Ctrl+X y Ctrl+V y los convierte en
+            // estos eventos (sin la tecla): se vuelven a tratar como atajos.
+            let tecla = match e {
+                egui::Event::Copy => Some(egui::Key::C),
+                egui::Event::Cut => Some(egui::Key::X),
+                egui::Event::Paste(_) | egui::Event::PasteImage(_) => Some(egui::Key::V),
+                _ => None,
+            };
+            if let Some(k) = tecla {
+                if self.dialogo.is_none()
+                    && let Some(c) = self
+                        .atajos
+                        .buscar(&Atajo::de_evento(k, egui::Modifiers::COMMAND))
+                {
+                    self.ejecutar(c);
+                }
+                continue;
+            }
             let egui::Event::Key {
                 key,
                 physical_key,
