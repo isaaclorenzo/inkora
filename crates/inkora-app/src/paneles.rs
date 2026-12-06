@@ -1390,7 +1390,8 @@ impl Activa {
             .id(egui::Id::unique("ventana_referencias"))
             .open(&mut abierto)
             .default_size([340.0, 380.0])
-            .default_pos(ctx.content_rect().left_top() + egui::vec2(80.0, 120.0))
+            // Junto al panel de capas, sin tapar el color ni los pinceles.
+            .default_pos(ctx.content_rect().right_top() + egui::vec2(-680.0, 90.0))
             .resizable(true)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
@@ -1412,7 +1413,9 @@ impl Activa {
                     });
                     return;
                 }
-                if refs.len() > 1 {
+                if refs.len() == 1 {
+                    ui.weak(&refs[0].name);
+                } else {
                     ui.horizontal_wrapped(|ui| {
                         for (k, r) in refs.iter().enumerate() {
                             if ui.selectable_label(k == sel, &r.name).clicked() {
