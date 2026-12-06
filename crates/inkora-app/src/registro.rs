@@ -38,18 +38,18 @@ impl log::Log for Registro {
         if cfg!(debug_assertions) {
             eprint!("{linea}");
         }
-        if let Ok(mut f) = self.archivo.lock() {
-            if let Some(f) = f.as_mut() {
-                let _ = f.write_all(linea.as_bytes());
-            }
+        if let Ok(mut f) = self.archivo.lock()
+            && let Some(f) = f.as_mut()
+        {
+            let _ = f.write_all(linea.as_bytes());
         }
     }
 
     fn flush(&self) {
-        if let Ok(mut f) = self.archivo.lock() {
-            if let Some(f) = f.as_mut() {
-                let _ = f.flush();
-            }
+        if let Ok(mut f) = self.archivo.lock()
+            && let Some(f) = f.as_mut()
+        {
+            let _ = f.flush();
         }
     }
 }
@@ -63,6 +63,7 @@ pub fn carpeta_local() -> PathBuf {
 }
 
 /// Carpeta de configuración de Inkora (`%APPDATA%\Inkora`).
+#[allow(dead_code)] // la usarán ajustes.toml y diseño.json
 pub fn carpeta_config() -> PathBuf {
     let base = std::env::var_os("APPDATA")
         .map(PathBuf::from)

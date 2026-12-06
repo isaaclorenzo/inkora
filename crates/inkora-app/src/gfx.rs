@@ -7,6 +7,7 @@ use egui_wgpu::{SurfaceConfig, WgpuConfiguration, WgpuSetup, WgpuSetupCreateNew}
 /// Qué GPU preferir. En portátiles con dos GPU, la integrada basta para
 /// mostrar un lienzo 2D y gasta menos batería y memoria.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[allow(dead_code)] // Dedicada y Software se elegirán en ajustes
 pub enum PreferenciaGpu {
     #[default]
     Integrada,
