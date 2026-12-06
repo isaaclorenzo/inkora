@@ -163,6 +163,10 @@ pub const ATAJOS: &[(&str, &str)] = &[
     ("Ctrl + Z", "Deshacer"),
     ("Ctrl + Mayús + Z / Ctrl + Y", "Rehacer"),
     ("Ctrl + N", "Nuevo documento"),
+    ("Ctrl + O", "Abrir"),
+    ("Ctrl + S", "Guardar"),
+    ("Ctrl + Mayús + S", "Guardar como"),
+    ("Ctrl + E", "Exportar como PNG"),
     ("Tab", "Ocultar o mostrar los paneles"),
     ("F11", "Pantalla completa"),
     ("F12", "Panel de depuración"),
@@ -170,3 +174,32 @@ pub const ATAJOS: &[(&str, &str)] = &[
 
 pub const VERSION: &str = "Versión";
 pub const LEMA: &str = "Estudio de ilustración digital ultraligero.";
+
+// Archivos
+pub const M_ABRIR: &str = "Abrir…";
+pub const M_GUARDAR: &str = "Guardar";
+pub const M_GUARDAR_COMO: &str = "Guardar como…";
+pub const M_EXPORTAR_PNG: &str = "Exportar como PNG…";
+pub const M_EXPORTAR_JPG: &str = "Exportar como JPG…";
+pub const M_IMPORTAR: &str = "Importar imagen como capa…";
+pub const F_INKORA: &str = "Documento de Inkora";
+pub const F_PNG: &str = "Imagen PNG";
+pub const F_JPG: &str = "Imagen JPEG";
+pub const F_IMAGENES: &str = "Imágenes";
+pub const SIN_TITULO: &str = "Sin título";
+pub const D_CAMBIOS_TITULO: &str = "Cambios sin guardar";
+pub const D_CAMBIOS: &str = "¿Quieres guardar los cambios de «{}» antes de continuar?";
+pub const B_GUARDAR: &str = "Guardar";
+pub const B_NO_GUARDAR: &str = "No guardar";
+pub const B_CANCELAR: &str = "Cancelar";
+pub const E_ABRIR: &str = "No se pudo abrir el documento";
+pub const E_GUARDAR: &str = "No se pudo guardar el documento";
+pub const E_EXPORTAR: &str = "No se pudo exportar la imagen";
+pub const E_IMPORTAR: &str = "No se pudo importar la imagen";
+pub const HIS_IMPORTAR: &str = "Importar imagen";
+pub const R_TITULO: &str = "Recuperar trabajo";
+pub const R_DESCRIPCION: &str =
+    "Inkora se cerró sin guardar. Estos documentos se pueden recuperar:";
+pub const R_RECUPERAR: &str = "Recuperar";
+pub const R_DESCARTAR: &str = "Descartar";
+pub const R_DESCARTAR_TODO: &str = "Descartar todo";

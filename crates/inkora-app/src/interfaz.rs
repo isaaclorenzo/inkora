@@ -5,6 +5,7 @@ use egui::{Color32, RichText};
 use inkora_core::{Color, LayerProps};
 
 use crate::app::{Activa, Captura, Gesto};
+use crate::archivo::Accion;
 use crate::herramientas::Herramienta;
 use crate::lienzo::{Lienzo, PintarLienzo};
 use crate::{sistema, tema, textos as t};
@@ -61,14 +62,31 @@ impl Activa {
         egui::Panel::top("menus").show(ui, |ui| {
             egui::MenuBar::new().ui(ui, |ui| {
                 ui.menu_button(t::M_ARCHIVO, |ui| {
-                    if ui.button(t::M_NUEVO).clicked() {
-                        self.abrir_nuevo();
-                        ui.close();
-                    }
-                    ui.separator();
-                    if ui.button(t::M_SALIR).clicked() {
-                        self.salir = true;
-                        ui.close();
+                    let entradas = [
+                        (t::M_NUEVO, "Ctrl+N", Some(Accion::Nuevo)),
+                        (t::M_ABRIR, "Ctrl+O", Some(Accion::Abrir)),
+                        ("", "", None),
+                        (t::M_GUARDAR, "Ctrl+S", Some(Accion::Guardar)),
+                        (t::M_GUARDAR_COMO, "Ctrl+Mayús+S", Some(Accion::GuardarComo)),
+                        ("", "", None),
+                        (t::M_IMPORTAR, "", Some(Accion::Importar)),
+                        (t::M_EXPORTAR_PNG, "Ctrl+E", Some(Accion::ExportarPng)),
+                        (t::M_EXPORTAR_JPG, "", Some(Accion::ExportarJpg)),
+                        ("", "", None),
+                        (t::M_SALIR, "Alt+F4", Some(Accion::Salir)),
+                    ];
+                    for (texto, atajo, accion) in entradas {
+                        let Some(accion) = accion else {
+                            ui.separator();
+                            continue;
+                        };
+                        if ui
+                            .add(egui::Button::new(texto).shortcut_text(atajo))
+                            .clicked()
+                        {
+                            self.pedir(accion);
+                            ui.close();
+                        }
                     }
                 });
                 ui.menu_button(t::M_EDITAR, |ui| {
@@ -581,8 +599,56 @@ impl Activa {
                 };
                 self.lienzo = Lienzo::nuevo(n.ancho.max(1), n.alto.max(1), papel);
                 self.gesto = None;
+                self.auto.descartar();
+                self.auto.reiniciar(0);
             } else if abierto && !cancelar {
                 self.nuevo = Some(n);
+            }
+        }
+
+        if !self.recuperables.is_empty() {
+            let mut recuperar = None;
+            let mut descartar = None;
+            let mut todo = false;
+            egui::Window::new(t::R_TITULO)
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+                .show(ctx, |ui| {
+                    ui.label(t::R_DESCRIPCION);
+                    ui.add_space(6.0);
+                    egui::Grid::new("recuperables")
+                        .striped(true)
+                        .show(ui, |ui| {
+                            for (i, r) in self.recuperables.iter().enumerate() {
+                                let hace = r
+                                    .modificado
+                                    .elapsed()
+                                    .map(|d| d.as_secs() / 60)
+                                    .unwrap_or(0);
+                                ui.label(format!("{} × {} px · hace {hace} min", r.ancho, r.alto));
+                                if ui.button(t::R_RECUPERAR).clicked() {
+                                    recuperar = Some(i);
+                                }
+                                if ui.button(t::R_DESCARTAR).clicked() {
+                                    descartar = Some(i);
+                                }
+                                ui.end_row();
+                            }
+                        });
+                    ui.add_space(6.0);
+                    todo = ui.button(t::R_DESCARTAR_TODO).clicked();
+                });
+            if let Some(i) = recuperar {
+                let r = self.recuperables.remove(i);
+                self.abrir(&r.ruta, true);
+            } else if let Some(i) = descartar {
+                let r = self.recuperables.remove(i);
+                inkora_io::borrar_recuperacion(&r.ruta);
+            } else if todo {
+                for r in self.recuperables.drain(..) {
+                    inkora_io::borrar_recuperacion(&r.ruta);
+                }
             }
         }
 

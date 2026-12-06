@@ -4,5 +4,14 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+description = "Entrada y salida de Inkora: formato nativo .inkora, PNG/JPG y recuperación"
 
 [dependencies]
+inkora-core.workspace = true
+rusqlite.workspace = true
+lz4_flex.workspace = true
+image.workspace = true
+rustc-hash.workspace = true
+rayon.workspace = true
+anyhow.workspace = true
+log.workspace = true

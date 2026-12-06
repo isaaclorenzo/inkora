@@ -235,6 +235,11 @@ impl LienzoGpu {
         if self.tam == (ancho, alto) {
             return;
         }
+        self.recrear(device, ancho, alto);
+    }
+
+    /// Recrea la textura vacía (transparente) aunque el tamaño no cambie.
+    pub fn recrear(&mut self, device: &wgpu::Device, ancho: u32, alto: u32) {
         let (t, v, n) = crear_textura(device, ancho, alto);
         self.textura = t;
         self.vistas_mip = v;

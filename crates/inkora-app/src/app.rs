@@ -15,6 +15,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow};
 use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{Fullscreen, Window, WindowId};
 
+use crate::archivo::{Accion, Autoguardado};
 use crate::depuracion::Estadisticas;
 use crate::herramientas::{Herramienta, Herramientas};
 use crate::interfaz::DialogoNuevo;
@@ -90,6 +91,11 @@ pub(crate) struct Activa {
     pub(crate) props_pendientes: Option<(usize, LayerProps)>,
     pub(crate) hex: String,
     pub(crate) salir: bool,
+
+    pub(crate) accion: Option<Accion>,
+    pub(crate) auto: Autoguardado,
+    pub(crate) recuperables: Vec<inkora_io::Recuperable>,
+    pub(crate) titulo_actual: String,
 }
 
 impl ApplicationHandler for App {
@@ -119,8 +125,7 @@ impl ApplicationHandler for App {
         };
         match &event {
             WindowEvent::CloseRequested => {
-                a.lienzo.terminar_trazo();
-                event_loop.exit();
+                a.pedir(Accion::Salir);
                 return;
             }
             WindowEvent::RedrawRequested => {
@@ -338,7 +343,12 @@ impl Activa {
             props_pendientes: None,
             hex: String::new(),
             salir: false,
+            accion: None,
+            auto: Autoguardado::new(),
+            recuperables: crate::archivo::recuperables(),
+            titulo_actual: String::new(),
         };
+        activa.titulo();
         // Una ventana oculta no recibe WM_PAINT: el primer fotograma se dibuja a mano.
         activa.dibujar(event_loop, inicio);
         Ok(activa)
@@ -619,7 +629,11 @@ impl Activa {
         };
         if ctrl {
             match codigo {
-                KeyCode::KeyN => self.hecho(|a| a.abrir_nuevo()),
+                KeyCode::KeyN => self.pedir(Accion::Nuevo),
+                KeyCode::KeyO => self.pedir(Accion::Abrir),
+                KeyCode::KeyS if mayus => self.pedir(Accion::GuardarComo),
+                KeyCode::KeyS => self.pedir(Accion::Guardar),
+                KeyCode::KeyE => self.pedir(Accion::ExportarPng),
                 KeyCode::Digit1 | KeyCode::Numpad1 => self.hecho(|a| a.zoom_centro(None)),
                 KeyCode::Digit0 | KeyCode::Numpad0 => self.hecho(|a| a.lienzo.ajustar_vista()),
                 _ => {}
@@ -747,21 +761,34 @@ impl Activa {
             log::info!("Primer fotograma en {ms:.0} ms");
         }
 
+        // Las acciones con diálogos nativos van después de presentar el
+        // fotograma, para que el menú ya se vea cerrado.
+        if self.accion.is_some() {
+            self.ejecutar_accion();
+            self.window.request_redraw();
+        }
         if self.salir {
             self.lienzo.terminar_trazo();
+            // Cierre limpio: la copia de seguridad ya no hace falta.
+            self.auto.descartar();
             event_loop.exit();
             return;
         }
+        self.titulo();
+        let autoguardado = self.autoguardar();
 
+        let mut despertar = autoguardado;
         if let Some(vo) = salida.viewport_output.get(&ViewportId::ROOT) {
             if vo.repaint_delay.is_zero() {
                 self.window.request_redraw();
             } else if vo.repaint_delay < Duration::from_secs(3600) {
-                event_loop
-                    .set_control_flow(ControlFlow::WaitUntil(Instant::now() + vo.repaint_delay));
-            } else {
-                event_loop.set_control_flow(ControlFlow::Wait);
+                let t = Instant::now() + vo.repaint_delay;
+                despertar = Some(despertar.map_or(t, |d| d.min(t)));
             }
         }
+        event_loop.set_control_flow(match despertar {
+            Some(t) => ControlFlow::WaitUntil(t),
+            None => ControlFlow::Wait,
+        });
     }
 }

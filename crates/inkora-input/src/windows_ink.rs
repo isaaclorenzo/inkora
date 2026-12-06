@@ -61,6 +61,12 @@ struct Shared {
     received: u64,
 }
 
+// SAFETY: `POINTER_PEN_INFO` lleva `HANDLE`s (punteros crudos) que aquí solo
+// son identificadores del dispositivo copiados como datos: nunca se
+// desreferencian. El resto de campos ya es `Send`, y el acceso va siempre
+// tras el `Mutex`.
+unsafe impl Send for Shared {}
+
 /// Enganche del lápiz a una ventana. Al soltarlo se retira la subclase.
 pub struct PenInput {
     hwnd: HWND,

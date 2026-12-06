@@ -3,6 +3,7 @@
 //! La composición se hace en CPU solo en los tiles sucios y se sube a la
 //! textura del lienzo antes de pintar cada fotograma.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use inkora_brush::{
@@ -13,6 +14,7 @@ use inkora_core::compose::{TileOverlay, compose_tiles, over_tile};
 use inkora_core::{
     Color, Document, Edit, History, Layer, LayerProps, Tile, TileChange, TileCoord, Vista,
 };
+use inkora_io::Guardado;
 use inkora_render::{Dibujo, LienzoGpu};
 use rustc_hash::FxHashSet;
 
@@ -39,25 +41,73 @@ pub struct Lienzo {
     subidos: FxHashSet<TileCoord>,
     /// Hay cambios sin guardar.
     pub modificado: bool,
+    /// Aumenta con cada cambio (para el autoguardado).
+    pub version: u64,
     /// Número de capa para el nombre de la siguiente.
     siguiente_capa: u32,
+    /// La textura de la GPU tiene el documento anterior: hay que vaciarla.
+    reiniciar_gpu: bool,
+    /// Archivo `.inkora` del documento, si ya se guardó o se abrió.
+    pub ruta: Option<PathBuf>,
+    pub guardado: Guardado,
 }
 
 impl Lienzo {
     pub fn nuevo(ancho: u32, alto: u32, papel: Color) -> Self {
+        let doc = Document::new(ancho, alto, papel, &format!("{} 1", t::CAPA));
+        Self::desde(doc, None, Guardado::new())
+    }
+
+    /// Documento abierto de un archivo (o recuperado, con `ruta = None`).
+    pub fn desde(doc: Document, ruta: Option<PathBuf>, guardado: Guardado) -> Self {
+        let siguiente_capa = doc.layers.len() as u32 + 1;
+        let sucios = doc.content_tiles();
         Self {
-            doc: Document::new(ancho, alto, papel, &format!("{} 1", t::CAPA)),
+            doc,
             historial: History::default(),
             vista: Vista::default(),
             vista_iniciada: false,
             trazo: None,
             buffer: StrokeBuffer::new(),
             dabs: Vec::with_capacity(1024),
-            sucios: FxHashSet::default(),
+            sucios,
             subidos: FxHashSet::default(),
             modificado: false,
-            siguiente_capa: 2,
+            version: 0,
+            siguiente_capa,
+            reiniciar_gpu: true,
+            ruta,
+            guardado,
         }
+    }
+
+    fn cambio(&mut self) {
+        self.modificado = true;
+        self.version += 1;
+    }
+
+    /// Nombre del documento para el título y los diálogos.
+    pub fn nombre(&self) -> String {
+        self.ruta
+            .as_deref()
+            .and_then(|r| r.file_stem())
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| t::SIN_TITULO.to_string())
+    }
+
+    /// Añade una capa nueva con píxeles importados encima de la activa.
+    pub fn importar_capa(&mut self, nombre: String, grid: inkora_core::TileGrid) {
+        self.terminar_trazo();
+        let id = self.doc.new_layer_id();
+        let mut capa = Layer::raster(id, nombre);
+        *capa.grid_mut() = grid;
+        let index = (self.doc.active + 1).min(self.doc.layers.len());
+        self.doc.layers.insert(index, capa.clone());
+        self.doc.active = index;
+        self.marcar_capa(index);
+        self.historial
+            .push(t::HIS_IMPORTAR, Edit::AddLayer { index, layer: capa });
+        self.cambio();
     }
 
     // ----- Vista -----------------------------------------------------------
@@ -163,7 +213,7 @@ impl Lienzo {
                     changes: cambios,
                 },
             );
-            self.modificado = true;
+            self.cambio();
         }
     }
 
@@ -218,7 +268,7 @@ impl Lienzo {
             inkora_core::Affected::Tiles(t) => self.sucios.extend(t),
             inkora_core::Affected::All => self.marcar_todo(),
         }
-        self.modificado = true;
+        self.cambio();
     }
 
     /// Recompone todo el documento.
@@ -251,7 +301,7 @@ impl Lienzo {
         self.doc.active = index;
         self.historial
             .push(t::HIS_NUEVA_CAPA, Edit::AddLayer { index, layer: capa });
-        self.modificado = true;
+        self.cambio();
     }
 
     pub fn duplicar_capa(&mut self) {
@@ -266,7 +316,7 @@ impl Lienzo {
         self.marcar_capa(index);
         self.historial
             .push(t::HIS_DUPLICAR_CAPA, Edit::AddLayer { index, layer: capa });
-        self.modificado = true;
+        self.cambio();
     }
 
     pub fn borrar_capa(&mut self) {
@@ -280,7 +330,7 @@ impl Lienzo {
         self.doc.active = index.saturating_sub(1).min(self.doc.layers.len() - 1);
         self.historial
             .push(t::HIS_BORRAR_CAPA, Edit::RemoveLayer { index, layer: capa });
-        self.modificado = true;
+        self.cambio();
     }
 
     /// Mueve la capa activa una posición hacia arriba (+1) o hacia abajo (−1).
@@ -298,7 +348,7 @@ impl Lienzo {
         self.marcar_todo();
         self.historial
             .push(t::HIS_MOVER_CAPA, Edit::MoveLayer { from, to });
-        self.modificado = true;
+        self.cambio();
     }
 
     pub fn fusionar_abajo(&mut self) {
@@ -339,7 +389,7 @@ impl Lienzo {
                 changes,
             },
         );
-        self.modificado = true;
+        self.cambio();
     }
 
     /// Cambia propiedades de una capa sin registrarlo (vista previa en vivo).
@@ -384,7 +434,7 @@ impl Lienzo {
                 after: despues,
             },
         );
-        self.modificado = true;
+        self.cambio();
     }
 
     pub fn activar_capa(&mut self, i: usize) {
@@ -402,8 +452,9 @@ impl Lienzo {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
     ) -> usize {
-        if gpu.tam() != (self.doc.width, self.doc.height) {
-            gpu.redimensionar(device, self.doc.width, self.doc.height);
+        if self.reiniciar_gpu || gpu.tam() != (self.doc.width, self.doc.height) {
+            gpu.recrear(device, self.doc.width, self.doc.height);
+            self.reiniciar_gpu = false;
             self.subidos.clear();
             self.sucios.extend(self.doc.content_tiles());
         }
