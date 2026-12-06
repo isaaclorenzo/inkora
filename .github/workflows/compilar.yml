@@ -1,0 +1,63 @@
+name: Compilar
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: compilar-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust estable
+        run: |
+          rustup toolchain install stable --profile minimal -c clippy,rustfmt
+          rustup default stable
+          rustc --version
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: inkora
+
+      - name: Comprobar
+        run: cargo check --workspace --all-targets
+
+      - name: Compilar release
+        run: |
+          cargo build --release -p inkora-app
+          cargo build --release -p inkora-input --example penbot
+
+      - name: Datos del ejecutable
+        shell: pwsh
+        run: |
+          $exe = Get-Item target/release/inkora.exe
+          "Tamaño: {0:N2} MB" -f ($exe.Length / 1MB)
+          & dumpbin /dependents $exe.FullName 2>$null | Select-String "\.dll"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inkora
+          path: |
+            target/release/inkora.exe
+            target/release/examples/penbot.exe
+          retention-days: 7
+
+      - name: Pruebas
+        run: cargo test --workspace
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Formato
+        run: cargo fmt --all --check

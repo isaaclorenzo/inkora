@@ -23,6 +23,10 @@ fn main() {
         std::fs::write(out.join("default-manifest.o"), coff).unwrap();
         println!("cargo:rustc-link-arg-bins=-B{}", out.display());
     }
+    // Con MSVC, que el enlazador no genere un manifiesto aparte: va incrustado.
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=/MANIFEST:NO");
+    }
 
     embed_resource::compile("inkora.rc", embed_resource::NONE)
         .manifest_required()

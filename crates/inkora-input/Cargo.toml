@@ -6,3 +6,10 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+log.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
+[[example]]
+name = "penbot"

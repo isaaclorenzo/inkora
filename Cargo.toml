@@ -24,7 +24,8 @@ wgpu = { version = "30", default-features = false, features = ["std", "parking_l
 winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
 raw-window-handle = "0.6"
 
-windows = "0.101"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_Pointer", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Controls", "Win32_UI_Shell", "Win32_System_Performance", "Win32_System_ProcessStatus", "Win32_System_Threading", "Win32_System_DataExchange", "Win32_System_SystemInformation"] }
+pollster = "0.4"
 rusqlite = { version = "0.43", features = ["bundled"] }
 lz4_flex = "0.14"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
