@@ -737,7 +737,7 @@ impl Activa {
         egui::ScrollArea::vertical()
             .id_salt("lista_fuentes")
             .auto_shrink([false, false])
-            .max_height(ui.available_height() - 70.0)
+            .max_height(440.0)
             .show_rows(ui, alto, lista.len(), |ui, filas| {
                 for (nombre, categoria, origen) in &lista[filas] {
                     ui.horizontal(|ui| {
@@ -862,7 +862,7 @@ impl Activa {
         egui::ScrollArea::vertical()
             .id_salt("lista_google")
             .auto_shrink([false, false])
-            .max_height(ui.available_height() - 70.0)
+            .max_height(440.0)
             .show_rows(ui, 30.0, lista.len(), |ui, filas| {
                 for g in &lista[filas] {
                     ui.horizontal(|ui| {

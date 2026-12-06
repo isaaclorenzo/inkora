@@ -1230,6 +1230,7 @@ dependencies = [
  "inkora-render",
  "inkora-text",
  "log",
+ "memmap2",
  "pollster 0.4.0",
  "raw-window-handle",
  "rayon",

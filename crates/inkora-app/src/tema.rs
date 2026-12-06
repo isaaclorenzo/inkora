@@ -13,15 +13,82 @@ pub const AVISO: Color32 = Color32::from_rgb(235, 185, 90);
 /// Añade la fuente de iconos (Phosphor) como respaldo de las de texto, para
 /// poder mezclar iconos y texto en cualquier etiqueta.
 pub fn fuentes(ctx: &egui::Context) {
+    ctx.set_fonts(definiciones(Vec::new()));
+    // Japonés, coreano y chino (nombres de capas, de fuentes...): con las
+    // fuentes del sistema, que se cargan aparte para no retrasar el arranque.
+    let ctx = ctx.clone();
+    std::thread::spawn(move || {
+        let extra = fuentes_cjk();
+        if !extra.is_empty() {
+            log::info!("respaldo CJK de la interfaz: {}", extra.len());
+            ctx.set_fonts(definiciones(extra));
+            ctx.request_repaint();
+        }
+    });
+}
+
+fn definiciones(extra: Vec<(String, FontData)>) -> FontDefinitions {
     let mut f = FontDefinitions::default();
     f.font_data.insert(
         "iconos".into(),
         Arc::new(FontData::from_static(crate::iconos::FUENTE)),
     );
-    for familia in [FontFamily::Proportional, FontFamily::Monospace] {
-        f.families.entry(familia).or_default().push("iconos".into());
+    let nombres: Vec<String> = extra.iter().map(|(n, _)| n.clone()).collect();
+    for (n, d) in extra {
+        f.font_data.insert(n, Arc::new(d));
     }
-    ctx.set_fonts(f);
+    for familia in [FontFamily::Proportional, FontFamily::Monospace] {
+        let lista = f.families.entry(familia).or_default();
+        lista.push("iconos".into());
+        lista.extend(nombres.iter().cloned());
+    }
+    f
+}
+
+/// Fuentes del sistema con letras japonesas, coreanas y chinas (la primera
+/// que exista de cada grupo). Se proyectan en memoria, sin copiarlas.
+fn fuentes_cjk() -> Vec<(String, FontData)> {
+    let grupos: &[&[&str]] = if cfg!(windows) {
+        &[
+            &["meiryo.ttc", "YuGothR.ttc", "msgothic.ttc"],
+            &["malgun.ttf", "gulim.ttc"],
+            &["msyh.ttc", "simsun.ttc"],
+        ]
+    } else {
+        &[
+            &[
+                "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+                "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+                "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf",
+            ],
+            &["/usr/share/fonts/truetype/nanum/NanumGothic.ttf"],
+        ]
+    };
+    let dir_windows = std::env::var_os("WINDIR")
+        .map(|w| std::path::PathBuf::from(w).join("Fonts"))
+        .unwrap_or_else(|| "C:\\Windows\\Fonts".into());
+    let mut v = Vec::new();
+    for (i, grupo) in grupos.iter().enumerate() {
+        for nombre in *grupo {
+            let ruta = if cfg!(windows) {
+                dir_windows.join(nombre)
+            } else {
+                std::path::PathBuf::from(nombre)
+            };
+            let Ok(archivo) = std::fs::File::open(&ruta) else {
+                continue;
+            };
+            // SAFETY: fuente del sistema, de solo lectura; no cambia mientras
+            // la aplicación está abierta.
+            let Ok(mapa) = (unsafe { memmap2::Mmap::map(&archivo) }) else {
+                continue;
+            };
+            let datos = FontData::from_blob(Arc::new(mapa), 0);
+            v.push((format!("cjk{i}"), datos));
+            break;
+        }
+    }
+    v
 }
 
 /// Grises del tema: (panel, panel oscuro, widget, borde, texto).
