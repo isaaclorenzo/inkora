@@ -6,7 +6,8 @@
 
 use std::collections::VecDeque;
 
-use crate::document::{BlendMode, Document, Layer, LayerId};
+use crate::document::{BlendMode, Document, Layer, LayerId, LayerKind};
+use crate::mask::Mask;
 use crate::tile::{Tile, TileCoord, TileRef};
 
 #[derive(Clone, Debug)]
@@ -22,6 +23,12 @@ pub struct LayerProps {
     pub visible: bool,
     pub opacity: f32,
     pub blend: BlendMode,
+    pub lock_alpha: bool,
+    pub locked: bool,
+    pub clip: bool,
+    pub reference: bool,
+    pub label: u8,
+    pub kind: LayerKind,
 }
 
 impl LayerProps {
@@ -31,14 +38,61 @@ impl LayerProps {
             visible: l.visible,
             opacity: l.opacity,
             blend: l.blend,
+            lock_alpha: l.lock_alpha,
+            locked: l.locked,
+            clip: l.clip,
+            reference: l.reference,
+            label: l.label,
+            kind: l.kind,
         }
     }
 
-    fn apply(&self, l: &mut Layer) {
+    pub fn apply(&self, l: &mut Layer) {
         l.name.clone_from(&self.name);
         l.visible = self.visible;
         l.opacity = self.opacity;
         l.blend = self.blend;
+        l.lock_alpha = self.lock_alpha;
+        l.locked = self.locked;
+        l.clip = self.clip;
+        l.reference = self.reference;
+        l.label = self.label;
+        l.kind = self.kind;
+    }
+}
+
+/// Estado completo del lienzo, para cambios que lo tocan todo (tamaño de
+/// imagen, girar, fusionar visibles...). Las capas comparten los tiles.
+#[derive(Clone)]
+pub struct DocState {
+    pub width: u32,
+    pub height: u32,
+    pub layers: Vec<Layer>,
+    pub active: usize,
+    pub selection: Option<Mask>,
+}
+
+impl DocState {
+    pub fn of(d: &Document) -> Self {
+        Self {
+            width: d.width,
+            height: d.height,
+            layers: d.layers.clone(),
+            active: d.active,
+            selection: d.selection.clone(),
+        }
+    }
+
+    fn restore(&self, d: &mut Document) {
+        d.width = self.width;
+        d.height = self.height;
+        d.layers = self.layers.clone();
+        d.active = self.active;
+        d.selection = self.selection.clone();
+    }
+
+    fn bytes(&self) -> usize {
+        self.layers.iter().map(|l| l.grid().bytes()).sum()
     }
 }
 
@@ -72,6 +126,22 @@ pub enum Edit {
         lower: LayerId,
         changes: Vec<TileChange>,
     },
+    /// Orden y carpetas de las capas.
+    Structure {
+        before: Vec<(LayerId, Option<LayerId>)>,
+        after: Vec<(LayerId, Option<LayerId>)>,
+    },
+    Selection {
+        before: Option<Mask>,
+        after: Option<Mask>,
+    },
+    /// Todo el lienzo (tamaño, capas y selección).
+    Canvas {
+        before: Box<DocState>,
+        after: Box<DocState>,
+    },
+    /// Varios cambios que se deshacen juntos.
+    Group(Vec<Edit>),
 }
 
 /// Qué hay que recomponer tras deshacer o rehacer.
@@ -79,6 +149,8 @@ pub enum Edit {
 pub enum Affected {
     Tiles(Vec<TileCoord>),
     All,
+    /// Solo cambió la selección.
+    Selection,
 }
 
 impl Edit {
@@ -89,7 +161,13 @@ impl Edit {
             Edit::MergeDown { upper, changes, .. } => {
                 upper.grid().bytes() + changes.len() * Tile::BYTES
             }
-            Edit::MoveLayer { .. } | Edit::Props { .. } => 64,
+            Edit::MoveLayer { .. } | Edit::Props { .. } | Edit::Structure { .. } => 64,
+            Edit::Selection { before, after } => {
+                before.as_ref().map_or(0, |m| m.bytes()) + after.as_ref().map_or(0, |m| m.bytes())
+            }
+            // Los tiles se comparten con el documento: se cuenta lo de antes.
+            Edit::Canvas { before, .. } => before.bytes() / 2,
+            Edit::Group(v) => v.iter().map(|e| e.bytes()).sum(),
         }
     }
 
@@ -178,6 +256,42 @@ impl Edit {
                 let mut t: Vec<TileCoord> = upper.grid().coords().collect();
                 t.extend(changes.iter().map(|c| c.coord));
                 Affected::Tiles(t)
+            }
+            Edit::Structure { before, after } => {
+                doc.apply_structure(if forward { after } else { before });
+                Affected::All
+            }
+            Edit::Selection { before, after } => {
+                doc.selection = if forward { after } else { before }.clone();
+                Affected::Selection
+            }
+            Edit::Canvas { before, after } => {
+                (if forward { after } else { before }).restore(doc);
+                Affected::All
+            }
+            Edit::Group(v) => {
+                let mut todo = false;
+                let mut tiles = Vec::new();
+                let mut sel = false;
+                let orden: Box<dyn Iterator<Item = &Edit>> = if forward {
+                    Box::new(v.iter())
+                } else {
+                    Box::new(v.iter().rev())
+                };
+                for e in orden {
+                    match e.apply(doc, forward) {
+                        Affected::All => todo = true,
+                        Affected::Tiles(t) => tiles.extend(t),
+                        Affected::Selection => sel = true,
+                    }
+                }
+                if todo {
+                    Affected::All
+                } else if tiles.is_empty() && sel {
+                    Affected::Selection
+                } else {
+                    Affected::Tiles(tiles)
+                }
             }
         };
         if doc.layers.is_empty() {

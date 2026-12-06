@@ -1,0 +1,423 @@
+//! Puntas y texturas generadas por código: Inkora no lleva imágenes de
+//! pinceles de terceros, así que no hay problemas de licencia y el
+//! ejecutable apenas crece. Todo es determinista.
+
+use crate::engine::Azar;
+use crate::tip::{Gris, Punta, Textura};
+
+/// Ruido de valor periódico (repite cada `periodo` celdas) en 0..1.
+fn ruido(x: f32, y: f32, periodo: i32, semilla: u32) -> f32 {
+    let h = |ix: i32, iy: i32| -> f32 {
+        let ix = ix.rem_euclid(periodo);
+        let iy = iy.rem_euclid(periodo);
+        let mut v = (ix as u32).wrapping_mul(0x8DA6_B343)
+            ^ (iy as u32).wrapping_mul(0xD816_3841)
+            ^ semilla.wrapping_mul(0xCB1A_B31F);
+        v ^= v >> 13;
+        v = v.wrapping_mul(0x5bd1_e995);
+        v ^= v >> 15;
+        (v & 0xFFFF) as f32 / 65535.0
+    };
+    let (x0, y0) = (x.floor(), y.floor());
+    let (tx, ty) = (x - x0, y - y0);
+    let (sx, sy) = (tx * tx * (3.0 - 2.0 * tx), ty * ty * (3.0 - 2.0 * ty));
+    let (ix, iy) = (x0 as i32, y0 as i32);
+    let a = h(ix, iy) + (h(ix + 1, iy) - h(ix, iy)) * sx;
+    let b = h(ix, iy + 1) + (h(ix + 1, iy + 1) - h(ix, iy + 1)) * sx;
+    a + (b - a) * sy
+}
+
+/// Ruido fractal periódico en una imagen de `lado` píxeles.
+fn fbm(x: f32, y: f32, lado: usize, base: i32, octavas: u32, semilla: u32) -> f32 {
+    let mut s = 0.0;
+    let mut amp = 0.5;
+    let mut total = 0.0;
+    let mut periodo = base;
+    for o in 0..octavas {
+        let f = periodo as f32 / lado as f32;
+        s += ruido(x * f, y * f, periodo, semilla + o) * amp;
+        total += amp;
+        amp *= 0.5;
+        periodo *= 2;
+    }
+    s / total
+}
+
+fn imagen(lado: usize, f: impl Fn(f32, f32) -> f32) -> Gris {
+    let mut px = vec![0u8; lado * lado];
+    for y in 0..lado {
+        for x in 0..lado {
+            // Coordenadas −1..1 con el centro del píxel.
+            let u = (x as f32 + 0.5) / lado as f32 * 2.0 - 1.0;
+            let v = (y as f32 + 0.5) / lado as f32 * 2.0 - 1.0;
+            px[y * lado + x] = (f(u, v).clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+        }
+    }
+    Gris::new(lado, lado, px)
+}
+
+fn suave(e0: f32, e1: f32, x: f32) -> f32 {
+    let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn disco(u: f32, v: f32, dureza: f32) -> f32 {
+    let d = (u * u + v * v).sqrt();
+    1.0 - suave(dureza, 1.0, d)
+}
+
+/// Pinta puntos (x, y, radio, intensidad) en −1..1 sobre una imagen.
+fn puntos(lado: usize, pts: &[(f32, f32, f32, f32)], dureza: f32) -> Gris {
+    let mut acc = vec![0f32; lado * lado];
+    for &(cx, cy, r, k) in pts {
+        let px = |v: f32| (v + 1.0) / 2.0 * lado as f32;
+        let (x0, x1) = ((px(cx - r) as isize - 1).max(0), (px(cx + r) as isize + 2).min(lado as isize));
+        let (y0, y1) = ((px(cy - r) as isize - 1).max(0), (px(cy + r) as isize + 2).min(lado as isize));
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let u = (x as f32 + 0.5) / lado as f32 * 2.0 - 1.0;
+                let v = (y as f32 + 0.5) / lado as f32 * 2.0 - 1.0;
+                let d = (((u - cx).powi(2) + (v - cy).powi(2)).sqrt() / r.max(1e-4)).min(2.0);
+                let m = 1.0 - suave(dureza, 1.0, d);
+                let a = &mut acc[y as usize * lado + x as usize];
+                *a = (*a + m * k).min(1.0);
+            }
+        }
+    }
+    Gris::new(lado, lado, acc.iter().map(|v| (v * 255.0 + 0.5) as u8).collect())
+}
+
+/// Polígono relleno en −1..1 (regla par-impar) con 4×4 muestras.
+fn poligono(lado: usize, pol: &[(f32, f32)]) -> Gris {
+    let dentro = |x: f32, y: f32| {
+        let mut c = false;
+        let n = pol.len();
+        for i in 0..n {
+            let (ax, ay) = pol[i];
+            let (bx, by) = pol[(i + 1) % n];
+            if (ay > y) != (by > y) && x < ax + (y - ay) / (by - ay) * (bx - ax) {
+                c = !c;
+            }
+        }
+        c
+    };
+    let mut px = vec![0u8; lado * lado];
+    for y in 0..lado {
+        for x in 0..lado {
+            let mut n = 0;
+            for sy in 0..4 {
+                for sx in 0..4 {
+                    let u = (x as f32 + (sx as f32 + 0.5) / 4.0) / lado as f32 * 2.0 - 1.0;
+                    let v = (y as f32 + (sy as f32 + 0.5) / 4.0) / lado as f32 * 2.0 - 1.0;
+                    if dentro(u, v) {
+                        n += 1;
+                    }
+                }
+            }
+            px[y * lado + x] = (n * 255 / 16) as u8;
+        }
+    }
+    Gris::new(lado, lado, px)
+}
+
+fn estrella(puntas: usize, interior: f32, giro: f32) -> Vec<(f32, f32)> {
+    (0..puntas * 2)
+        .map(|i| {
+            let r = if i % 2 == 0 { 0.95 } else { interior };
+            let a = giro + i as f32 * std::f32::consts::PI / puntas as f32 - std::f32::consts::FRAC_PI_2;
+            (a.cos() * r, a.sin() * r)
+        })
+        .collect()
+}
+
+/// Todas las puntas generadas: (identificador, nombre visible, punta).
+pub fn puntas() -> Vec<(&'static str, Punta)> {
+    let mut v: Vec<(&'static str, Punta)> = Vec::new();
+    let mut az = Azar::new(7);
+    let lado = 128;
+
+    v.push(("grafito", Punta::new("Grafito", vec![imagen(lado, |u, w| {
+        let x = (u + 1.0) * 64.0;
+        let y = (w + 1.0) * 64.0;
+        let n = fbm(x, y, 128, 16, 3, 11);
+        disco(u, w, 0.55) * (0.55 + 0.6 * n).min(1.0)
+    })])));
+    v.push(("carboncillo", Punta::new("Carboncillo", vec![imagen(lado, |u, w| {
+        let x = (u + 1.0) * 64.0;
+        let y = (w + 1.0) * 64.0;
+        let n = fbm(x, y, 128, 8, 4, 23);
+        let borde = disco(u * 1.05, w * 1.35, 0.2) * (0.6 + n * 0.8);
+        suave(0.35, 0.75, borde * (0.5 + n))
+    })])));
+    v.push(("tiza", Punta::new("Tiza", vec![imagen(lado, |u, w| {
+        let x = (u + 1.0) * 64.0;
+        let y = (w + 1.0) * 64.0;
+        let n = fbm(x, y, 128, 32, 2, 31);
+        let d = (u * u + w * w).sqrt() + (fbm(x, y, 128, 4, 2, 5) - 0.5) * 0.4;
+        if d > 0.92 { 0.0 } else { suave(0.3, 0.55, n) }
+    })])));
+    // Cerdas: muchos puntos en una elipse, como un pincel de pelo.
+    let cerdas: Vec<(f32, f32, f32, f32)> = (0..70)
+        .map(|_| {
+            let a = az.f() * std::f32::consts::TAU;
+            let r = az.f().sqrt() * 0.85;
+            (a.cos() * r, a.sin() * r * 0.8, 0.05 + az.f() * 0.06, 0.5 + az.f() * 0.5)
+        })
+        .collect();
+    v.push(("cerdas", Punta::new("Cerdas", vec![puntos(lado, &cerdas, 0.3)])));
+    let planas: Vec<(f32, f32, f32, f32)> = (0..48)
+        .map(|i| {
+            let x = -0.9 + i as f32 / 47.0 * 1.8 + az.s() * 0.02;
+            (x, az.s() * 0.12, 0.035 + az.f() * 0.035, 0.4 + az.f() * 0.6)
+        })
+        .collect();
+    v.push(("cerdas-planas", Punta::new("Cerdas planas", vec![puntos(lado, &planas, 0.2)])));
+    v.push(("abanico", Punta::new("Abanico", vec![{
+        let p: Vec<(f32, f32, f32, f32)> = (0..40)
+            .map(|i| {
+                let a = -2.4 + i as f32 / 39.0 * 1.7;
+                let r = 0.75 + az.f() * 0.2;
+                (a.cos() * r, a.sin() * r + 0.6, 0.03 + az.f() * 0.03, 0.6 + az.f() * 0.4)
+            })
+            .collect();
+        puntos(lado, &p, 0.2)
+    }])));
+    v.push(("esponja", Punta::new("Esponja", vec![imagen(lado, |u, w| {
+        let x = (u + 1.0) * 64.0;
+        let y = (w + 1.0) * 64.0;
+        let n = fbm(x, y, 128, 16, 3, 41);
+        disco(u, w, 0.5) * suave(0.45, 0.6, n)
+    })])));
+    let salpicadura: Vec<(f32, f32, f32, f32)> = (0..55)
+        .map(|_| {
+            let a = az.f() * std::f32::consts::TAU;
+            let r = az.f().powf(0.7) * 0.85;
+            let t = 0.015 + az.f().powi(3) * 0.12;
+            (a.cos() * r, a.sin() * r, t, 1.0)
+        })
+        .collect();
+    v.push(("salpicadura", Punta::new("Salpicadura", vec![puntos(lado, &salpicadura, 0.7)])));
+    let punteado: Vec<(f32, f32, f32, f32)> = (0..30)
+        .map(|_| {
+            let a = az.f() * std::f32::consts::TAU;
+            let r = az.f().sqrt() * 0.8;
+            (a.cos() * r, a.sin() * r, 0.04, 1.0)
+        })
+        .collect();
+    v.push(("punteado", Punta::new("Punteado", vec![puntos(lado, &punteado, 0.6)])));
+
+    // Hojas: varias formas para que cada estampación sea distinta.
+    let hoja = |ancho: f32, curva: f32| {
+        imagen(lado, move |u, w| {
+            let t = (w + 1.0) / 2.0; // 0 arriba, 1 abajo
+            let mitad = (t * std::f32::consts::PI).sin().powf(0.8) * ancho;
+            let x = u - curva * (t - 0.5).powi(2);
+            let dentro = 1.0 - suave(mitad - 0.04, mitad + 0.02, x.abs());
+            let nervio = 1.0 - 0.35 * (1.0 - suave(0.0, 0.03, x.abs()));
+            dentro * nervio * if w > 0.92 { 0.0 } else { 1.0 }
+        })
+    };
+    v.push(("hojas", Punta::new("Hojas", vec![hoja(0.42, 0.3), hoja(0.32, -0.4), hoja(0.5, 0.1), hoja(0.28, 0.6)])));
+    let hierba = |n: usize, semilla: u64| {
+        let mut a = Azar::new(semilla);
+        let hojas: Vec<(f32, f32, f32)> = (0..n).map(|_| (a.s() * 0.6, a.s() * 0.5, 0.4 + a.f() * 0.55)).collect();
+        imagen(lado, move |u, w| {
+            let mut m: f32 = 0.0;
+            for &(x0, inclin, alto) in &hojas {
+                let t = (1.0 - w) / 2.0; // 0 abajo, 1 arriba
+                if t > alto {
+                    continue;
+                }
+                let cx = x0 + inclin * t * t;
+                let ancho = 0.05 * (1.0 - t / alto);
+                m = m.max(1.0 - suave(ancho * 0.6, ancho + 0.01, (u - cx).abs()));
+            }
+            m
+        })
+    };
+    v.push(("hierba", Punta::new("Hierba", vec![hierba(9, 1), hierba(7, 2), hierba(11, 3)])));
+    v.push(("estrella", Punta::new("Estrella", vec![poligono(lado, &estrella(5, 0.42, 0.0))])));
+    v.push(("brillo", Punta::new("Brillo", vec![imagen(lado, |u, w| {
+        let cruz = (1.0 - suave(0.0, 0.08, u.abs())) * (1.0 - w.abs()).powi(2)
+            + (1.0 - suave(0.0, 0.08, w.abs())) * (1.0 - u.abs()).powi(2);
+        let centro = (1.0 - (u * u + w * w).sqrt()).max(0.0).powi(3);
+        (cruz + centro).min(1.0)
+    })])));
+    v.push(("nube", Punta::new("Nube", vec![imagen(lado, |u, w| {
+        let x = (u + 1.0) * 64.0;
+        let y = (w + 1.0) * 64.0;
+        let n = fbm(x, y, 128, 4, 4, 53);
+        disco(u, w, 0.0) * suave(0.25, 0.7, n + 0.25 * disco(u, w, 0.0))
+    })])));
+    v.push(("acuarela", Punta::new("Mancha de acuarela", vec![imagen(lado, |u, w| {
+        let x = (u + 1.0) * 64.0;
+        let y = (w + 1.0) * 64.0;
+        let d = (u * u + w * w).sqrt() + (fbm(x, y, 128, 4, 3, 61) - 0.5) * 0.35;
+        // Borde más cargado de pigmento.
+        let dentro = 1.0 - suave(0.78, 0.86, d);
+        let borde = suave(0.55, 0.84, d) * 0.45;
+        dentro * (0.5 + borde + fbm(x, y, 128, 16, 2, 67) * 0.15)
+    })])));
+    v.push(("pincel-seco", Punta::new("Pincel seco", vec![imagen(lado, |u, w| {
+        let x = (u + 1.0) * 64.0;
+        let rayas = fbm(x * 3.0, 1.0, 128, 16, 2, 71);
+        disco(u * 0.9, w * 1.6, 0.6) * suave(0.4, 0.55, rayas)
+    })])));
+    v.push(("gouache", Punta::new("Gouache", vec![imagen(lado, |u, w| {
+        let x = (u + 1.0) * 64.0;
+        let y = (w + 1.0) * 64.0;
+        let d = (u * u + w * w).sqrt() + (fbm(x, y, 128, 8, 3, 79) - 0.5) * 0.25;
+        1.0 - suave(0.8, 0.9, d)
+    })])));
+    v.push(("plano", Punta::new("Plana", vec![imagen(lado, |u, w| {
+        (1.0 - suave(0.85, 0.95, u.abs())) * (1.0 - suave(0.22, 0.3, w.abs()))
+    })])));
+    v.push(("trama", Punta::new("Trama de líneas", vec![imagen(lado, |u, w| {
+        let l = ((u + w) * 9.0).rem_euclid(1.0);
+        let raya = 1.0 - suave(0.08, 0.18, (l - 0.5).abs());
+        raya * disco(u, w, 0.7)
+    })])));
+    v.push(("pelo", Punta::new("Pelaje", vec![{
+        let mut a = Azar::new(91);
+        let pelos: Vec<(f32, f32, f32)> = (0..26).map(|_| (a.s() * 0.7, a.s() * 0.3, 0.5 + a.f() * 0.45)).collect();
+        imagen(lado, move |u, w| {
+            let mut m: f32 = 0.0;
+            for &(x0, inc, largo) in &pelos {
+                let t = (1.0 - w) / 2.0;
+                if t > largo {
+                    continue;
+                }
+                let cx = x0 + inc * t;
+                m = m.max((1.0 - suave(0.004, 0.02, (u - cx).abs())) * (1.0 - t / largo).sqrt());
+            }
+            m
+        })
+    }])));
+    v.push(("copo", Punta::new("Copo de nieve", vec![imagen(lado, |u, w| {
+        let a = w.atan2(u);
+        let r = (u * u + w * w).sqrt();
+        let brazo = (a * 3.0).sin().abs();
+        let rama = (1.0 - suave(0.0, 0.06, brazo * r)) * (1.0 - suave(0.8, 0.9, r));
+        let ram2 = ((a * 3.0 + 0.6).sin().abs() * r < 0.04 && r > 0.4 && r < 0.65) as i32 as f32;
+        rama.max(ram2)
+    })])));
+    v.push(("corazon", Punta::new("Corazón", vec![imagen(lado, |u, w| {
+        let x = u * 1.15;
+        let y = -w * 1.15 + 0.25;
+        let f = (x * x + y * y - 0.55).powi(3) - x * x * y * y * y;
+        1.0 - suave(-0.004, 0.004, f)
+    })])));
+    v.push(("anillo", Punta::new("Burbuja", vec![imagen(lado, |u, w| {
+        let r = (u * u + w * w).sqrt();
+        let aro = 1.0 - suave(0.04, 0.1, (r - 0.82).abs());
+        let reflejo = (1.0 - suave(0.0, 0.18, ((u + 0.35).powi(2) + (w + 0.35).powi(2)).sqrt())) * 0.8;
+        aro.max(reflejo) * (r < 0.95) as i32 as f32
+    })])));
+    v.push(("follaje", Punta::new("Follaje", vec![{
+        let mut a = Azar::new(101);
+        let p: Vec<(f32, f32, f32, f32)> = (0..40)
+            .map(|_| {
+                let ang = a.f() * std::f32::consts::TAU;
+                let r = a.f().sqrt() * 0.75;
+                (ang.cos() * r, ang.sin() * r, 0.08 + a.f() * 0.1, 0.7 + a.f() * 0.3)
+            })
+            .collect();
+        puntos(lado, &p, 0.75)
+    }])));
+    v.push(("roca", Punta::new("Roca", vec![imagen(lado, |u, w| {
+        let x = (u + 1.0) * 64.0;
+        let y = (w + 1.0) * 64.0;
+        let n = fbm(x, y, 128, 8, 4, 113);
+        let d = (u * u + w * w).sqrt() + (fbm(x, y, 128, 2, 2, 7) - 0.5) * 0.5;
+        (1.0 - suave(0.75, 0.8, d)) * (0.35 + 0.65 * suave(0.35, 0.7, n))
+    })])));
+    v.push(("lluvia", Punta::new("Lluvia", vec![{
+        let mut a = Azar::new(131);
+        let gotas: Vec<(f32, f32, f32)> = (0..14).map(|_| (a.s() * 0.85, a.s() * 0.6, 0.15 + a.f() * 0.25)).collect();
+        imagen(lado, move |u, w| {
+            let mut m: f32 = 0.0;
+            for &(x0, y0, l) in &gotas {
+                let dy = (w - y0) / l;
+                if dy.abs() > 1.0 {
+                    continue;
+                }
+                m = m.max((1.0 - suave(0.005, 0.018, (u - x0 - (w - y0) * 0.2).abs())) * (1.0 - dy.abs()));
+            }
+            m
+        })
+    }])));
+    v
+}
+
+/// Texturas de papel generadas: (identificador, textura).
+pub fn texturas() -> Vec<(&'static str, Textura)> {
+    let lado = 256;
+    let tex = |nombre: &str, f: &dyn Fn(f32, f32) -> f32| {
+        let mut px = vec![0u8; lado * lado];
+        for y in 0..lado {
+            for x in 0..lado {
+                px[y * lado + x] = (f(x as f32, y as f32).clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+            }
+        }
+        Textura {
+            nombre: nombre.into(),
+            img: Gris::new(lado, lado, px),
+        }
+    };
+    vec![
+        ("papel", tex("Papel fino", &|x, y| fbm(x, y, lado, 32, 4, 1) * 1.3 - 0.15)),
+        ("papel-rugoso", tex("Papel de acuarela", &|x, y| {
+            let a = fbm(x, y, lado, 8, 3, 2);
+            let b = fbm(x, y, lado, 64, 2, 3);
+            (a * 0.7 + b * 0.5) * 1.2 - 0.2
+        })),
+        ("lienzo", tex("Lienzo", &|x, y| {
+            let t = 2.0 * std::f32::consts::PI / 8.0;
+            let urdimbre = ((x * t).sin() * 0.5 + 0.5) * ((y * t * 0.5).cos() * 0.25 + 0.75);
+            let trama = ((y * t).sin() * 0.5 + 0.5) * ((x * t * 0.5).cos() * 0.25 + 0.75);
+            urdimbre.max(trama) * 0.8 + fbm(x, y, lado, 64, 2, 4) * 0.3
+        })),
+        ("lija", tex("Lija", &|x, y| {
+            let n = fbm(x, y, lado, 128, 2, 5);
+            suave(0.3, 0.7, n)
+        })),
+        ("carbon", tex("Vetas de carbón", &|x, y| {
+            let n = fbm(x * 0.25, y * 2.0, lado, 16, 3, 6);
+            suave(0.25, 0.75, n)
+        })),
+        ("cemento", tex("Cemento", &|x, y| {
+            let a = fbm(x, y, lado, 4, 5, 7);
+            let poros = suave(0.15, 0.22, fbm(x, y, lado, 64, 1, 8));
+            a * 0.9 * poros + 0.15
+        })),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn todo_se_genera_y_no_esta_vacio() {
+        for (id, p) in puntas() {
+            let base = p.cuadros[0].base();
+            let suma: u64 = base.px.iter().map(|&v| v as u64).sum();
+            assert!(suma > 1000, "punta vacía: {id}");
+            assert!(suma < 255 * base.px.len() as u64, "punta llena: {id}");
+        }
+        for (id, t) in texturas() {
+            let min = *t.img.px.iter().min().unwrap();
+            let max = *t.img.px.iter().max().unwrap();
+            assert!(max - min > 60, "textura plana: {id}");
+        }
+    }
+
+    #[test]
+    fn el_ruido_se_repite() {
+        for &(x, y) in &[(0.3f32, 0.7f32), (5.5, 2.25)] {
+            let a = ruido(x, y, 8, 3);
+            let b = ruido(x + 8.0, y + 16.0, 8, 3);
+            assert!((a - b).abs() < 1e-5);
+        }
+    }
+}

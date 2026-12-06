@@ -8,6 +8,7 @@ use egui::ViewportId;
 use inkora_core::{Color, LayerProps};
 use inkora_input::{PenPhase, PenSample, PointerKind};
 use inkora_render::LienzoGpu;
+#[cfg(windows)]
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, StartCause, WindowEvent};
@@ -227,6 +228,7 @@ impl ApplicationHandler for App {
 
 impl Activa {
     fn crear(event_loop: &ActiveEventLoop, inicio: Instant) -> anyhow::Result<Self> {
+        #[cfg_attr(not(windows), allow(unused_mut))]
         let mut attrs = Window::default_attributes()
             .with_title(t::NOMBRE_APP)
             .with_inner_size(winit::dpi::LogicalSize::new(1440.0, 900.0))

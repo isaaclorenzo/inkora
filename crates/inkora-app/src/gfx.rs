@@ -22,7 +22,11 @@ pub const TEXTURA_MAX: u32 = 16384;
 
 pub fn configuracion(pref: PreferenciaGpu, sin_vsync: bool) -> WgpuConfiguration {
     let mut instancia = wgpu::InstanceDescriptor::new_without_display_handle();
-    instancia.backends = wgpu::Backends::DX12;
+    instancia.backends = if cfg!(windows) {
+        wgpu::Backends::DX12
+    } else {
+        wgpu::Backends::VULKAN
+    };
     instancia.flags = wgpu::InstanceFlags::empty();
     // FXC (d3dcompiler_47.dll) viene con Windows; DXC sería otra DLL a distribuir.
     instancia.backend_options.dx12.shader_compiler = wgpu::Dx12Compiler::Fxc;

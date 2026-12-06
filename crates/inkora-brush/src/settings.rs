@@ -1,18 +1,60 @@
-//! Ajustes de cada herramienta de pintura.
+//! Ajustes de un pincel. Se guardan en JSON (pinceles de usuario) y todos
+//! los campos tienen valor por defecto, así que un archivo viejo o
+//! incompleto se sigue pudiendo leer.
 
+use serde::{Deserialize, Serialize};
+
+/// Qué hace el pincel con la capa.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, Serialize, Deserialize, Default)]
+pub enum ModoPincel {
+    #[default]
+    Pintar,
+    Borrar,
+    /// Arrastra y mezcla los colores que ya hay.
+    Difuminar,
+}
+
+/// De dónde sale el ángulo de la punta.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, Serialize, Deserialize, Default)]
+pub enum ModoAngulo {
+    #[default]
+    Fijo,
+    /// Sigue la dirección del trazo.
+    Direccion,
+    /// Sigue la inclinación del lápiz.
+    Inclinacion,
+    /// Sigue el giro del lápiz sobre su eje (lápices que lo detectan).
+    GiroLapiz,
+    Aleatorio,
+}
+
+/// Cómo afecta la textura del papel.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, Serialize, Deserialize, Default)]
+pub enum ModoTextura {
+    /// Multiplica la cobertura: grano suave.
+    #[default]
+    Multiplicar,
+    /// Resta: grano marcado, como el lápiz sobre papel rugoso.
+    Restar,
+}
+
+/// Compatibilidad con la versión anterior.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum BrushKind {
-    /// Punta suave con antialias.
     Pincel,
-    /// Punta dura, sin antialias.
     Lapiz,
-    /// Borra con la forma del pincel.
     Borrador,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct BrushSettings {
-    pub kind: BrushKind,
+    pub modo: ModoPincel,
+    /// Identificador de la punta ("" = redonda).
+    pub punta: String,
+    /// Identificador de la textura del papel ("" = sin textura).
+    pub textura: String,
+
     /// Diámetro en píxeles con presión máxima.
     pub size: f32,
     /// Fracción del diámetro con presión mínima (0..=1).
@@ -21,21 +63,69 @@ pub struct BrushSettings {
     pub opacity: f32,
     /// Cantidad de pintura que deja cada estampación (0..=1).
     pub flow: f32,
-    /// Dureza del borde (0 = muy suave, 1 = duro).
+    /// Dureza del borde de la punta redonda (0 = muy suave, 1 = duro).
     pub hardness: f32,
     /// Separación entre estampaciones, en fracción del diámetro.
     pub spacing: f32,
-    /// Suavizado del trazo (0..=1).
+    /// Estabilización del trazo (0..=1).
     pub smoothing: f32,
+    pub antialias: bool,
+
     pub size_pressure: bool,
     pub opacity_pressure: bool,
     pub flow_pressure: bool,
+    /// Dureza con la presión (más presión, borde más duro).
+    pub hardness_pressure: bool,
+
+    /// Proporción de la punta (1 = circular, 0.1 = muy aplanada).
+    pub redondez: f32,
+    /// Ángulo en grados.
+    pub angulo: f32,
+    pub angulo_modo: ModoAngulo,
+
+    /// Variación aleatoria por estampación (0..=1).
+    pub jitter_tamano: f32,
+    pub jitter_angulo: f32,
+    pub jitter_opacidad: f32,
+    /// Dispersión: desplazamiento aleatorio en diámetros.
+    pub dispersion: f32,
+    /// Estampaciones por paso.
+    pub cantidad: u8,
+
+    /// Variación de color por estampación (0..=1).
+    pub jitter_tono: f32,
+    pub jitter_saturacion: f32,
+    pub jitter_valor: f32,
+
+    pub textura_escala: f32,
+    /// 0..=1
+    pub textura_fuerza: f32,
+    pub textura_invertir: bool,
+    pub textura_modo: ModoTextura,
+
+    /// Las estampaciones se suman entre sí (aerógrafo, acuarela por capas).
+    pub acumular: bool,
+    /// Mezcla con los colores del lienzo (0..=1), como el óleo.
+    pub mezcla: f32,
+    /// Persistencia del color al difuminar (0..=1).
+    pub largo_difuminado: f32,
+    /// Modo de fusión del trazo (clave de `BlendMode`).
+    pub fusion: String,
+
+    /// Adelgaza el trazo con la velocidad (−1..=1; negativo engrosa).
+    pub velocidad_tamano: f32,
+    /// Longitud de la entrada afilada, en píxeles.
+    pub entrada: f32,
+    /// Bordes húmedos de acuarela (0..=1).
+    pub bordes_humedos: f32,
 }
 
-impl BrushSettings {
-    pub fn pincel() -> Self {
+impl Default for BrushSettings {
+    fn default() -> Self {
         Self {
-            kind: BrushKind::Pincel,
+            modo: ModoPincel::Pintar,
+            punta: String::new(),
+            textura: String::new(),
             size: 18.0,
             min_size: 0.1,
             opacity: 1.0,
@@ -43,50 +133,91 @@ impl BrushSettings {
             hardness: 0.8,
             spacing: 0.08,
             smoothing: 0.25,
+            antialias: true,
             size_pressure: true,
             opacity_pressure: false,
             flow_pressure: false,
+            hardness_pressure: false,
+            redondez: 1.0,
+            angulo: 0.0,
+            angulo_modo: ModoAngulo::Fijo,
+            jitter_tamano: 0.0,
+            jitter_angulo: 0.0,
+            jitter_opacidad: 0.0,
+            dispersion: 0.0,
+            cantidad: 1,
+            jitter_tono: 0.0,
+            jitter_saturacion: 0.0,
+            jitter_valor: 0.0,
+            textura_escala: 1.0,
+            textura_fuerza: 0.0,
+            textura_invertir: false,
+            textura_modo: ModoTextura::Multiplicar,
+            acumular: false,
+            mezcla: 0.0,
+            largo_difuminado: 0.75,
+            fusion: "normal".into(),
+            velocidad_tamano: 0.0,
+            entrada: 0.0,
+            bordes_humedos: 0.0,
         }
+    }
+}
+
+impl BrushSettings {
+    pub fn pincel() -> Self {
+        Self::default()
     }
 
     pub fn lapiz() -> Self {
         Self {
-            kind: BrushKind::Lapiz,
             size: 3.0,
             min_size: 0.3,
-            opacity: 1.0,
-            flow: 1.0,
             hardness: 1.0,
             spacing: 0.1,
             smoothing: 0.15,
-            size_pressure: true,
+            antialias: false,
             opacity_pressure: true,
-            flow_pressure: false,
+            ..Self::default()
         }
     }
 
     pub fn borrador() -> Self {
         Self {
-            kind: BrushKind::Borrador,
+            modo: ModoPincel::Borrar,
             size: 40.0,
             min_size: 0.3,
-            opacity: 1.0,
-            flow: 1.0,
             hardness: 0.6,
-            spacing: 0.08,
             smoothing: 0.1,
-            size_pressure: true,
-            opacity_pressure: false,
-            flow_pressure: false,
+            ..Self::default()
         }
     }
 
     pub fn antialias(&self) -> bool {
-        self.kind != BrushKind::Lapiz
+        self.antialias
     }
 
     pub fn erases(&self) -> bool {
-        self.kind == BrushKind::Borrador
+        self.modo == ModoPincel::Borrar
+    }
+
+    /// El trazo se pinta estampación a estampación sobre una copia de la
+    /// capa (en vez de acumular solo el alfa con un único color).
+    pub fn directo(&self) -> bool {
+        self.modo == ModoPincel::Difuminar
+            || self.acumular
+            || self.mezcla > 0.0
+            || self.jitter_tono > 0.0
+            || self.jitter_saturacion > 0.0
+            || self.jitter_valor > 0.0
+    }
+
+    pub fn tiene_dinamicas(&self) -> bool {
+        self.jitter_tamano > 0.0
+            || self.jitter_angulo > 0.0
+            || self.jitter_opacidad > 0.0
+            || self.dispersion > 0.0
+            || self.cantidad > 1
     }
 
     pub const SIZE_MIN: f32 = 0.5;

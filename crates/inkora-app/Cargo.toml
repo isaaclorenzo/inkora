@@ -34,3 +34,10 @@ windows-sys.workspace = true
 
 [build-dependencies]
 embed-resource.workspace = true
+
+# Solo para desarrollo: en Linux se usa Vulkan y X11 (pruebas y capturas).
+[target.'cfg(target_os = "linux")'.dependencies]
+wgpu = { workspace = true, features = ["vulkan"] }
+winit = { workspace = true, features = ["x11"] }
+egui-winit = { workspace = true, features = ["x11"] }
+rfd = { workspace = true, features = ["xdg-portal"] }

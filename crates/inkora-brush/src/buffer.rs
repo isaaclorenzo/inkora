@@ -10,11 +10,13 @@ use std::sync::Arc;
 use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use inkora_core::blend::fundir_px;
 use inkora_core::compose::TileOverlay;
-use inkora_core::{IRect, TILE, TILE_PIXELS, Tile, TileChange, TileCoord, TileGrid};
+use inkora_core::fill::escalar_a_alfa;
+use inkora_core::{BlendMode, IRect, Mask, TILE, TILE_PIXELS, Tile, TileChange, TileCoord, TileGrid};
 
 use crate::engine::Dab;
-use crate::settings::BrushSettings;
+use crate::stamp::Forma;
 
 type Alfa = Box<[u16; TILE_PIXELS]>;
 
@@ -67,13 +69,13 @@ impl StrokeBuffer {
 
     /// Rasteriza las estampaciones, recortadas a `clip`. Los tiles se procesan
     /// en paralelo; dentro de cada tile, las estampaciones van en orden.
-    pub fn apply_dabs(&mut self, dabs: &[Dab], s: &BrushSettings, clip: IRect) {
+    pub fn apply_dabs(&mut self, dabs: &[Dab], forma: &Forma, clip: IRect) {
         if dabs.is_empty() {
             return;
         }
         let mut por_tile: FxHashMap<TileCoord, Vec<u32>> = FxHashMap::default();
         for (i, d) in dabs.iter().enumerate() {
-            let r = IRect::around(d.x, d.y, d.radius.max(0.5)).intersect(&clip);
+            let r = forma.caja(d).intersect(&clip);
             if r.is_empty() {
                 continue;
             }
@@ -88,95 +90,102 @@ impl StrokeBuffer {
                 .or_insert_with(|| Box::new([0u16; TILE_PIXELS]));
             self.dirty.insert(c);
         }
-        let aa = s.antialias();
-        let dureza = s.hardness.clamp(0.0, 1.0);
         let mut trabajo: Vec<(TileCoord, &mut Alfa, &Vec<u32>)> = self
             .tiles
             .iter_mut()
             .filter_map(|(c, t)| por_tile.get(c).map(|l| (*c, t, l)))
             .collect();
         trabajo.par_iter_mut().for_each(|(c, alfa, lista)| {
+            let area = IRect::of_tile(*c).intersect(&clip);
+            let (ox, oy) = c.origin();
             for &i in lista.iter() {
-                stamp(alfa, *c, &dabs[i as usize], aa, dureza, &clip);
+                let d = &dabs[i as usize];
+                let opacidad = d.opacity.clamp(0.0, 1.0) * 65535.0;
+                let flujo = d.flow.clamp(0.0, 1.0);
+                forma.recorrer(d, area, |px, py, m, grano| {
+                    let k = ((py - oy) * TILE + (px - ox)) as usize;
+                    let objetivo = opacidad * grano;
+                    let actual = alfa[k] as f32;
+                    if actual < objetivo {
+                        alfa[k] =
+                            (actual + (objetivo - actual) * m * flujo + 0.5).min(65535.0) as u16;
+                    }
+                });
             }
         });
     }
 }
 
-/// Una estampación sobre un tile del búfer.
-fn stamp(alfa: &mut Alfa, c: TileCoord, d: &Dab, aa: bool, dureza: f32, clip: &IRect) {
-    let (ox, oy) = c.origin();
-    // Radios muy pequeños: se mantiene un mínimo visible y se compensa la opacidad por área.
-    let (r, escala) = if aa && d.radius < 0.7 {
-        (0.7, (d.radius / 0.7).powi(2))
-    } else {
-        (d.radius.max(0.5), 1.0)
-    };
-    let objetivo = d.opacity.clamp(0.0, 1.0) * escala * 65535.0;
-    let flujo = d.flow.clamp(0.0, 1.0);
-    let caja = IRect::around(d.x, d.y, r)
-        .intersect(&IRect::of_tile(c))
-        .intersect(clip);
-    if caja.is_empty() {
-        return;
-    }
-    let r2_ext = (r + 1.0) * (r + 1.0);
-    let interior = r * dureza;
-    let banda = (r - interior).max(1e-3);
-    for py in caja.y0..caja.y1 {
-        let dy = py as f32 + 0.5 - d.y;
-        let fila = ((py - oy) * TILE) as usize;
-        for px in caja.x0..caja.x1 {
-            let dx = px as f32 + 0.5 - d.x;
-            let d2 = dx * dx + dy * dy;
-            if d2 > r2_ext {
-                continue;
-            }
-            let m = if aa {
-                let dist = d2.sqrt();
-                let borde = (r - dist + 0.5).clamp(0.0, 1.0);
-                let caida = if dist <= interior {
-                    1.0
-                } else {
-                    let u = (1.0 - (dist - interior) / banda).clamp(0.0, 1.0);
-                    u * u * (3.0 - 2.0 * u)
-                };
-                borde.min(caida)
-            } else if d2 <= r * r {
-                1.0
-            } else {
-                0.0
-            };
-            if m <= 0.0 {
-                continue;
-            }
-            let k = fila + (px - ox) as usize;
-            let actual = alfa[k] as f32;
-            if actual < objetivo {
-                alfa[k] = (actual + (objetivo - actual) * m * flujo + 0.5).min(65535.0) as u16;
-            }
+/// Cómo se aplica el búfer a la capa.
+#[derive(Clone, Copy, Debug)]
+pub struct Aplicacion {
+    pub color: [u8; 3],
+    pub borrar: bool,
+    pub proteger_alfa: bool,
+    pub fusion: BlendMode,
+}
+
+impl Aplicacion {
+    pub fn color(color: [u8; 3]) -> Self {
+        Self {
+            color,
+            borrar: false,
+            proteger_alfa: false,
+            fusion: BlendMode::Normal,
         }
     }
 }
 
-/// Aplica el búfer de un tile sobre un tile de capa.
-pub fn apply_to_tile(alfa: &[u16; TILE_PIXELS], tile: &mut Tile, color: [u8; 3], borrar: bool) {
-    let (r, g, b) = (color[0] as u32, color[1] as u32, color[2] as u32);
-    for (d, &a) in tile.px.iter_mut().zip(alfa.iter()) {
+/// Aplica el búfer de un tile sobre un tile de capa (con la selección de ese tile).
+pub fn apply_to_tile(
+    alfa: &[u16; TILE_PIXELS],
+    tile: &mut Tile,
+    ap: &Aplicacion,
+    sel: Option<&[u8; TILE_PIXELS]>,
+) {
+    let (r, g, b) = (ap.color[0] as u32, ap.color[1] as u32, ap.color[2] as u32);
+    let normal = ap.fusion == BlendMode::Normal;
+    for (k, (d, &a)) in tile.px.iter_mut().zip(alfa.iter()).enumerate() {
         if a == 0 {
             continue;
         }
-        let a = a as u32;
+        let mut a = a as u32;
+        if let Some(s) = sel {
+            a = (a * s[k] as u32 + 127) / 255;
+            if a == 0 {
+                continue;
+            }
+        }
+        let alfa_previo = d[3];
+        if ap.proteger_alfa && alfa_previo == 0 {
+            continue;
+        }
         let inv = 65535 - a;
-        if borrar {
+        if ap.borrar {
+            if ap.proteger_alfa {
+                continue;
+            }
             for ch in d.iter_mut() {
                 *ch = ((*ch as u32 * inv + 32767) / 65535) as u8;
             }
-        } else {
+            continue;
+        }
+        if normal {
             d[0] = ((r * a + d[0] as u32 * inv + 32767) / 65535) as u8;
             d[1] = ((g * a + d[1] as u32 * inv + 32767) / 65535) as u8;
             d[2] = ((b * a + d[2] as u32 * inv + 32767) / 65535) as u8;
             d[3] = ((255 * a + d[3] as u32 * inv + 32767) / 65535) as u8;
+        } else {
+            fundir_px(
+                d,
+                [r as u8, g as u8, b as u8, 255],
+                (a + 128) / 257,
+                ap.fusion,
+                false,
+            );
+        }
+        if ap.proteger_alfa {
+            escalar_a_alfa(d, alfa_previo);
         }
     }
 }
@@ -185,8 +194,8 @@ pub fn apply_to_tile(alfa: &[u16; TILE_PIXELS], tile: &mut Tile, color: [u8; 3],
 pub struct StrokeOverlay<'a> {
     pub layer: usize,
     pub buffer: &'a StrokeBuffer,
-    pub color: [u8; 3],
-    pub erase: bool,
+    pub ap: Aplicacion,
+    pub sel: Option<&'a Mask>,
 }
 
 impl TileOverlay for StrokeOverlay<'_> {
@@ -200,7 +209,7 @@ impl TileOverlay for StrokeOverlay<'_> {
 
     fn apply(&self, c: TileCoord, tile: &mut Tile) {
         if let Some(a) = self.buffer.get(c) {
-            apply_to_tile(a, tile, self.color, self.erase);
+            apply_to_tile(a, tile, &self.ap, self.sel.and_then(|s| s.tile(c)));
         }
     }
 }
@@ -209,8 +218,8 @@ impl TileOverlay for StrokeOverlay<'_> {
 pub fn commit_stroke(
     buffer: &StrokeBuffer,
     grid: &mut TileGrid,
-    color: [u8; 3],
-    erase: bool,
+    ap: &Aplicacion,
+    sel: Option<&Mask>,
 ) -> Vec<TileChange> {
     let mut coords: Vec<TileCoord> = buffer.coords().collect();
     coords.sort();
@@ -220,11 +229,18 @@ pub fn commit_stroke(
         .filter_map(|&c| {
             let alfa = buffer.get(c)?;
             let antes = grid.get(c).cloned();
-            if erase && antes.is_none() {
+            if (ap.borrar || ap.proteger_alfa) && antes.is_none() {
                 return None;
             }
+            let mascara = match sel {
+                Some(s) => Some(s.tile(c)?),
+                None => None,
+            };
             let mut t = antes.as_deref().cloned().unwrap_or_else(Tile::transparent);
-            apply_to_tile(alfa, &mut t, color, erase);
+            apply_to_tile(alfa, &mut t, ap, mascara);
+            if antes.as_deref() == Some(&t) {
+                return None;
+            }
             let despues = if t.is_empty() {
                 None
             } else {
@@ -252,39 +268,35 @@ pub fn commit_stroke(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::Dab;
+    use crate::settings::BrushSettings;
 
     fn dab(x: f32, y: f32, r: f32, op: f32, flow: f32) -> Dab {
-        Dab {
-            x,
-            y,
-            radius: r,
-            opacity: op,
-            flow,
-        }
+        Dab::redonda(x, y, r, op, flow)
+    }
+
+    fn forma(s: &BrushSettings) -> Forma<'static> {
+        Forma::de(s, None, None)
     }
 
     #[test]
     fn la_opacidad_no_se_acumula_dentro_del_trazo() {
-        let mut s = BrushSettings::pincel();
-        s.hardness = 1.0;
+        let s = BrushSettings::pincel();
         let mut b = StrokeBuffer::new();
         let clip = IRect::new(0, 0, 256, 256);
         let dabs: Vec<Dab> = (0..20).map(|_| dab(32.0, 32.0, 10.0, 0.5, 1.0)).collect();
-        b.apply_dabs(&dabs, &s, clip);
+        b.apply_dabs(&dabs, &forma(&s), clip);
         let a = b.get(TileCoord::new(0, 0)).unwrap()[32 * 64 + 32];
         assert!((a as i32 - 32767).abs() < 300, "{a}");
     }
 
     #[test]
     fn el_flujo_acumula_hasta_la_opacidad() {
-        let mut s = BrushSettings::pincel();
-        s.hardness = 1.0;
+        let s = BrushSettings::pincel();
         let mut b = StrokeBuffer::new();
         let clip = IRect::new(0, 0, 256, 256);
-        b.apply_dabs(&[dab(32.0, 32.0, 10.0, 1.0, 0.3)], &s, clip);
+        b.apply_dabs(&[dab(32.0, 32.0, 10.0, 1.0, 0.3)], &forma(&s), clip);
         let uno = b.get(TileCoord::new(0, 0)).unwrap()[32 * 64 + 32];
-        b.apply_dabs(&vec![dab(32.0, 32.0, 10.0, 1.0, 0.3); 30], &s, clip);
+        b.apply_dabs(&vec![dab(32.0, 32.0, 10.0, 1.0, 0.3); 30], &forma(&s), clip);
         let muchos = b.get(TileCoord::new(0, 0)).unwrap()[32 * 64 + 32];
         assert!((19000..21000).contains(&uno), "{uno}");
         assert!(muchos > 65000, "{muchos}");
@@ -295,29 +307,52 @@ mod tests {
         let s = BrushSettings::pincel();
         let mut b = StrokeBuffer::new();
         let clip = IRect::new(0, 0, 256, 256);
-        b.apply_dabs(&[dab(64.0, 64.0, 20.0, 1.0, 1.0)], &s, clip);
+        b.apply_dabs(&[dab(64.0, 64.0, 20.0, 1.0, 1.0)], &forma(&s), clip);
         assert_eq!(b.take_dirty().len(), 4);
         let mut g = TileGrid::new();
-        let cambios = commit_stroke(&b, &mut g, [255, 0, 0], false);
+        let cambios = commit_stroke(&b, &mut g, &Aplicacion::color([255, 0, 0]), None);
         assert_eq!(cambios.len(), 4);
         assert_eq!(g.pixel(64, 64), [255, 0, 0, 255]);
 
         let mut e = StrokeBuffer::new();
-        e.apply_dabs(&[dab(64.0, 64.0, 40.0, 1.0, 1.0)], &s, clip);
-        let cambios = commit_stroke(&e, &mut g, [0, 0, 0], true);
+        e.apply_dabs(&[dab(64.0, 64.0, 40.0, 1.0, 1.0)], &forma(&s), clip);
+        let ap = Aplicacion {
+            borrar: true,
+            ..Aplicacion::color([0, 0, 0])
+        };
+        let cambios = commit_stroke(&e, &mut g, &ap, None);
         assert!(cambios.iter().all(|c| c.after.is_none()));
         assert!(g.is_empty());
+    }
+
+    #[test]
+    fn seleccion_y_proteger_alfa() {
+        let s = BrushSettings::pincel();
+        let clip = IRect::new(0, 0, 256, 256);
+        let mut g = TileGrid::new();
+        g.tile_mut(TileCoord::new(0, 0)).set(10, 10, [0, 0, 255, 255]);
+        let mut b = StrokeBuffer::new();
+        b.apply_dabs(&[dab(10.0, 10.0, 8.0, 1.0, 1.0)], &forma(&s), clip);
+        let ap = Aplicacion {
+            proteger_alfa: true,
+            ..Aplicacion::color([255, 0, 0])
+        };
+        commit_stroke(&b, &mut g, &ap, None);
+        assert_eq!(g.pixel(10, 10), [255, 0, 0, 255]);
+        assert_eq!(g.pixel(12, 10), [0, 0, 0, 0]);
+
+        let mut g = TileGrid::new();
+        let sel = Mask::rect(IRect::new(0, 0, 10, 64));
+        commit_stroke(&b, &mut g, &Aplicacion::color([255, 0, 0]), Some(&sel));
+        assert_eq!(g.pixel(8, 10), [255, 0, 0, 255]);
+        assert_eq!(g.pixel(12, 10), [0, 0, 0, 0]);
     }
 
     #[test]
     fn recorte_al_documento() {
         let s = BrushSettings::pincel();
         let mut b = StrokeBuffer::new();
-        b.apply_dabs(
-            &[dab(0.0, 0.0, 30.0, 1.0, 1.0)],
-            &s,
-            IRect::new(0, 0, 100, 100),
-        );
+        b.apply_dabs(&[dab(0.0, 0.0, 30.0, 1.0, 1.0)], &forma(&s), IRect::new(0, 0, 100, 100));
         assert!(b.coords().all(|c| c.x >= 0 && c.y >= 0));
     }
 }
