@@ -63,13 +63,49 @@ impl Activa {
             .size_range(210.0..=420.0)
             .show(ui, |ui| {
                 ui.add_space(4.0);
-                titulo(ui, ic::PALETTE, t::PANEL_COLOR);
-                self.panel_color(ui);
+                if desplegable(ui, &mut self.prefs.ver_color, ic::PALETTE, t::PANEL_COLOR) {
+                    self.panel_color(ui);
+                } else {
+                    // Plegado: solo los colores principal y secundario.
+                    self.muestra_colores(ui);
+                }
                 ui.add_space(4.0);
                 ui.separator();
-                titulo(ui, ic::PAINT_BRUSH, "Pinceles");
-                self.panel_pinceles(ui);
+                if desplegable(
+                    ui,
+                    &mut self.prefs.ver_pinceles,
+                    ic::PAINT_BRUSH,
+                    "Pinceles",
+                ) {
+                    self.panel_pinceles(ui);
+                }
             });
+    }
+
+    /// Los colores principal y secundario en una fila (panel de color plegado).
+    fn muestra_colores(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            for (c, nombre) in [
+                (self.herramientas.color, "Color principal"),
+                (self.herramientas.color_secundario, "Color secundario"),
+            ] {
+                let (r, resp) = ui.allocate_exact_size(egui::vec2(26.0, 18.0), Sense::click());
+                ui.painter().rect_filled(r, 4.0, a_color32(c));
+                ui.painter().rect_stroke(
+                    r,
+                    4.0,
+                    (1.0, ui.visuals().widgets.noninteractive.bg_stroke.color),
+                    egui::StrokeKind::Outside,
+                );
+                if resp
+                    .on_hover_text(format!("{nombre}: {}", c.to_hex()))
+                    .clicked()
+                {
+                    self.prefs.ver_color = true;
+                }
+            }
+            ui.weak(self.herramientas.color.to_hex());
+        });
     }
 
     /// Columna derecha: capas e historial.
@@ -80,16 +116,25 @@ impl Activa {
             .default_size(ancho)
             .size_range(220.0..=600.0)
             .show(ui, |ui| {
-                egui::Panel::bottom("historial")
-                    .resizable(true)
-                    .default_size(150.0)
-                    .size_range(60.0..=500.0)
-                    .show(ui, |ui| {
-                        ui.add_space(4.0);
-                        titulo(ui, ic::HOURGLASS, t::PANEL_HISTORIAL);
+                let ver = self.prefs.ver_historial;
+                let mut h = egui::Panel::bottom("historial").resizable(ver);
+                h = if ver {
+                    h.default_size(150.0).size_range(60.0..=500.0)
+                } else {
+                    h.exact_size(30.0)
+                };
+                h.show(ui, |ui| {
+                    ui.add_space(4.0);
+                    if desplegable(
+                        ui,
+                        &mut self.prefs.ver_historial,
+                        ic::HOURGLASS,
+                        t::PANEL_HISTORIAL,
+                    ) {
                         let libre = self.dialogo.is_none();
                         ui.add_enabled_ui(libre, |ui| self.panel_historial(ui));
-                    });
+                    }
+                });
                 // Manga y cómic: desplegable, encima del historial.
                 let abierto = self.prefs.panel_comic;
                 let mut p = egui::Panel::bottom("comic").resizable(abierto);
@@ -295,12 +340,31 @@ impl Activa {
             let r = self.herramientas.recientes.clone();
             muestras(ui, &mut r.into_iter(), &mut elegido);
         }
-        ui.label(RichText::new("Paleta").small().color(tema::tenue(ui)));
-        muestras(
-            ui,
-            &mut PALETA.iter().map(|c| Color::from_u8(c[0], c[1], c[2], 255)),
-            &mut elegido,
-        );
+        let flecha = if self.prefs.ver_paleta {
+            ic::CARET_DOWN
+        } else {
+            ic::CARET_RIGHT
+        };
+        if ui
+            .add(
+                egui::Button::new(
+                    RichText::new(format!("{flecha} Paleta"))
+                        .small()
+                        .color(tema::tenue(ui)),
+                )
+                .frame(false),
+            )
+            .clicked()
+        {
+            self.prefs.ver_paleta = !self.prefs.ver_paleta;
+        }
+        if self.prefs.ver_paleta {
+            muestras(
+                ui,
+                &mut PALETA.iter().map(|c| Color::from_u8(c[0], c[1], c[2], 255)),
+                &mut elegido,
+            );
+        }
         if let Some(c) = elegido {
             self.herramientas.color = c;
         }
@@ -341,27 +405,40 @@ impl Activa {
         {
             self.categoria = c.clone();
         }
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
-            for c in &cats {
-                if ui
-                    .selectable_label(self.categoria == *c, c.as_str())
-                    .clicked()
-                {
-                    self.categoria = c.clone();
-                }
-            }
-        });
         ui.horizontal(|ui| {
+            let ancho = (ui.available_width() - 64.0).max(80.0);
+            egui::ComboBox::from_id_salt("categoria_pinceles")
+                .selected_text(self.categoria.as_str())
+                .width(ancho)
+                .height(420.0)
+                .show_ui(ui, |ui| {
+                    for c in &cats {
+                        let n = self
+                            .herramientas
+                            .biblioteca
+                            .pinceles
+                            .iter()
+                            .filter(|p| p.categoria == *c)
+                            .count();
+                        if ui
+                            .selectable_label(self.categoria == *c, format!("{c}  ·  {n}"))
+                            .clicked()
+                        {
+                            self.categoria = c.clone();
+                        }
+                    }
+                })
+                .response
+                .on_hover_text("Categoría de pinceles");
             if ui
-                .button(format!("{} Importar…", ic::DOWNLOAD_SIMPLE))
-                .on_hover_text("ABR (Photoshop), KPP y bundle (Krita), SUT (Clip Studio), GBR/GIH (GIMP) o una imagen como punta")
+                .button(ic::DOWNLOAD_SIMPLE)
+                .on_hover_text("Importar pinceles: ABR (Photoshop), KPP y bundle (Krita), SUT (Clip Studio), GBR/GIH (GIMP) o una imagen como punta")
                 .clicked()
             {
                 self.pedir(Comando::ImportarPinceles);
             }
             if ui
-                .button(format!("{} Ajustes", ic::SLIDERS))
+                .button(ic::SLIDERS)
                 .on_hover_text(Comando::EditorPincel.nombre())
                 .clicked()
             {
@@ -1576,6 +1653,26 @@ impl Activa {
             self.ver_referencias = false;
         }
     }
+}
+
+/// Cabecera plegable de una sección: devuelve si está desplegada.
+pub(crate) fn desplegable(ui: &mut egui::Ui, abierto: &mut bool, icono: &str, texto: &str) -> bool {
+    let flecha = if *abierto {
+        ic::CARET_DOWN
+    } else {
+        ic::CARET_RIGHT
+    };
+    let r = ui.add(
+        egui::Button::new(RichText::new(format!("{flecha}  {icono}  {texto}")).strong())
+            .frame(false),
+    );
+    if r.on_hover_text(if *abierto { "Plegar" } else { "Desplegar" })
+        .clicked()
+    {
+        *abierto = !*abierto;
+    }
+    ui.add_space(2.0);
+    *abierto
 }
 
 fn titulo(ui: &mut egui::Ui, icono: &str, texto: &str) {

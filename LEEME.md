@@ -3,12 +3,12 @@
 Estudio de ilustración digital ligero para Windows, escrito en Rust y pensado
 de principio a fin para dibujar con tableta.
 
-> Estado: v0.1 en desarrollo. Se instala con un instalador normal (`.exe`) y
+> Estado: v0.2 en desarrollo. Se instala con un instalador normal (`.exe`) y
 > sus documentos son archivos `.ink` con su propio icono.
 
 ## Instalar
 
-1. Descarga `Inkora-0.1.0-instalador.exe` (artefacto **inkora-instalador** de
+1. Descarga `Inkora-0.2.0-instalador.exe` (artefacto **inkora-instalador** de
    la última compilación en GitHub Actions).
 2. Ábrelo y sigue el asistente. Puedes elegir:
    - asociar los archivos `.ink` con Inkora (doble clic para abrirlos y su
@@ -20,14 +20,41 @@ de principio a fin para dibujar con tableta.
 
 Para usarlo sin instalar, basta con `inkora.exe` (artefacto **inkora**).
 
+### Actualizar sin reinstalar
+
+*Ayuda → Buscar actualizaciones* comprueba si hay una versión nueva, la
+descarga y la instala sin perder ajustes, pinceles ni accesos directos;
+Inkora se cierra y vuelve a abrirse solo. También mira una vez al día al
+arrancar (se desactiva en *Preferencias → Actualizaciones*), y cuando hay
+novedad aparece un botón **Versión nueva** en la barra de menús.
+
+- Las versiones salen de las *Releases* de GitHub: al subir una etiqueta
+  `v0.2.0` (por ejemplo, `git tag v0.2.0 && git push origin v0.2.0`) la
+  compilación publica sola una release con el instalador y las notas de
+  `NOVEDADES.md`.
+- Si el repositorio es **privado**, la aplicación no puede leer sus releases
+  sin contraseña. Opciones: hacer público el repositorio, publicar las
+  releases en otro sitio y poner su dirección en *Preferencias →
+  Actualizaciones* (vale la API de GitHub o un JSON con `version`, `notas` y
+  `url`), o usar **Desde un archivo…** con un instalador ya descargado.
+
 ## Qué hace
 
 **Lápiz y pinceles**
 - Lee Windows Ink (`WM_POINTER`) con todas las muestras intermedias, presión,
   inclinación, rotación, goma y botón lateral. Curva de presión editable.
-- 116 pinceles de fábrica en 11 categorías (lápiz, tinta, manga, rotulador,
-  pintura, acuarela, aerógrafo, difuminar, textura, decoración y borrador),
-  inspirados en los conjuntos de Krita, Clip Studio y GIMP.
+- 161 pinceles de fábrica en 12 categorías (lápiz, tinta, manga, rotulador,
+  pintura, acuarela, aerógrafo, difuminar, textura, decoración, efectos y
+  borrador), inspirados en los conjuntos de Krita, Clip Studio y GIMP.
+- Cada pincel tiene su carácter: entrada y salida afiladas, **borde
+  irregular** (el grosor ondula como tinta en papel con fibra) y **carga**
+  (la pintura se gasta y el final sale seco).
+- **Presión simulada con el ratón**: sin lápiz, la velocidad del trazo hace
+  de presión para que los pinceles sensibles no den todos la misma línea
+  (se desactiva en *Preferencias*).
+- **Categoría Efectos**: explosiones, chispas, humo, salpicaduras, grietas,
+  roca, madera, follaje, burbujas… con las puntas libres (CC0) de
+  *60 free GIMP & Krita brushes*.
 - **Categoría Manga** con lo que usan los mangakas: plumillas G, Maru, Saji y
   Kabura (con entrada y salida afiladas), entintado limpio, mechones de pelo,
   rotuladores técnicos, pincel fude, pincel seco (kasure), relleno beta,
@@ -57,11 +84,13 @@ Para usarlo sin instalar, basta con `inkora.exe` (artefacto **inkora**).
 - Historial visible: clic en un paso para volver a él.
 
 **Selección y edición**
-- Selección rectangular y elíptica, lazo libre y poligonal, varita mágica.
+- Selección exacta al píxel: rectangular y elíptica, lazo libre y poligonal, varita mágica.
   `Mayús` suma, `Alt` resta, ambas intersecan. Crecer, reducir y calar.
 - Transformación libre (`Ctrl+T`) con asas de escala y giro.
-- Bote de pintura, degradado, cortar, copiar y pegar (también con otras
-  aplicaciones a través del portapapeles).
+- Bote de pintura, degradado, cortar, copiar y pegar.
+- **Copiar y pegar con otros programas**: una imagen copiada en el
+  navegador, Photoshop o una captura de pantalla se pega con `Ctrl+V` como
+  capa nueva, y también los archivos de imagen copiados en el Explorador.
 - Ajustes: niveles, tono/saturación, equilibrio de color, desaturar,
   invertir. Filtros con vista previa: desenfoque, enfocar, ruido y mosaico.
 
@@ -70,9 +99,18 @@ Para usarlo sin instalar, basta con `inkora.exe` (artefacto **inkora**).
   manga comercial B4, A4 (acabado B5), doujinshi B5 y A5, tankōbon B6,
   cómic americano, novela gráfica, álbum europeo, A6 y yonkoma; y formatos
   digitales (webtoon, Tapas, tiras, storyboard y redes).
-- Viñetas en 19 distribuciones (yonkoma, 2×2, 9 viñetas, manga clásico,
-  acción en diagonal, cinematográfico, clímax…) con calles, grosor e
-  inclinación ajustables. Se ajustan al marco interior de la página.
+- **49 plantillas de página** en seis grupos: básicas, cómic americano
+  (rejilla de 9, splash, widescreen…), manga (columnas partidas, clímax),
+  acción (separadores en diagonal), con viñeta insertada y tiras, yonkoma y
+  webtoon. Calles, grosor e inclinación ajustables; se ajustan al marco
+  interior de la página.
+- **Globos de diálogo**: diálogo, pensamiento (nube), grito, susurro
+  (discontinuo), webtoon, cartela y radio (eléctrico). Crecen solos con el
+  texto y la cola se orienta arrastrando su punta. Borde, relleno y grosor
+  a tu gusto.
+- **Onomatopeyas** listas para usar (¡BOOM!, ¡POW!, ドドドド, 쾅!…), más de 50
+  en ocho estilos (explosión, cómic clásico, manga, webtoon, terror, tierno…)
+  con contorno y **relieve 3D**. Se insertan como texto editable.
 - Tramas en 19 preajustes (puntos de 32,5 a 85 líneas, líneas, cruzadas,
   arena, círculos) con lineatura, ángulo y densidad; rellenan la selección.
 - Líneas de concentración y de velocidad con vista previa en vivo y nueve
@@ -152,7 +190,10 @@ Para usarlo sin instalar, basta con `inkora.exe` (artefacto **inkora**).
 
 **Interfaz**
 - Disposición tipo Clip Studio: herramientas y color/pinceles a la izquierda,
-  capas e historial a la derecha. Iconos [Phosphor](https://phosphoricons.com).
+  capas a la derecha. Iconos [Phosphor](https://phosphoricons.com).
+- **Minimalista**: lo secundario está plegado y se despliega cuando hace
+  falta (color, paleta, pinceles, panel de cómic, historial y las opciones
+  menos usadas del pincel en el botón `⋯`). `Tab` oculta todos los paneles.
 - Tema oscuro, medio o claro, en grises neutros que no alteran la percepción
   del color. Escala de la interfaz, fondo del área de trabajo y cursor
   configurables.
@@ -207,11 +248,11 @@ En local:
 
 ```powershell
 cargo build --release -p inkora-app
-makensis /DVERSION=0.1.0 instalador\inkora.nsi   # opcional: instalador
+makensis /DVERSION=0.2.0 instalador\inkora.nsi   # opcional: instalador
 ```
 
 El ejecutable queda en `target\release\inkora.exe` y el instalador en
-`target\release\Inkora-0.1.0-instalador.exe`. Los iconos de documento y las
+`target\release\Inkora-0.2.0-instalador.exe`. Los iconos de documento y las
 imágenes del asistente se regeneran con `python3 herramientas/iconos_documento.py`.
 
 ## Estructura
@@ -245,3 +286,5 @@ herramientas/     scripts que generan iconos e imágenes
   [CSPExtract](https://github.com/Loperamide/CSPExtract) y el
   [extractor de puntas de Clip Studio](https://krita-artists.org/t/csp-brush-png-extractor/31626)
   de la comunidad de Krita.
+- Puntas de la categoría Efectos: [60 free GIMP & Krita brushes](https://opengameart.org/content/60-free-gimp-krita-brushes)
+  de rubberduck en OpenGameArt (CC0).

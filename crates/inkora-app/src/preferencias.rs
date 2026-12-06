@@ -94,6 +94,16 @@ pub struct Preferencias {
     // Cómic y manga
     pub ver_guias: bool,
     pub panel_comic: bool,
+    /// Secciones desplegadas de los paneles (interfaz minimalista: lo
+    /// secundario empieza plegado).
+    pub ver_color: bool,
+    pub ver_paleta: bool,
+    pub ver_pinceles: bool,
+    pub ver_historial: bool,
+    /// La interfaz minimalista ya se aplicó una vez a estas preferencias
+    /// (las de versiones anteriores no lo tienen: se pliega lo secundario).
+    #[serde(default)]
+    pub minimalista: bool,
 
     // Texto
     pub texto_familia: String,
@@ -148,7 +158,12 @@ impl Default for Preferencias {
             color_secundario: [255, 255, 255],
             muestras: Vec::new(),
             ver_guias: true,
-            panel_comic: true,
+            panel_comic: false,
+            ver_color: true,
+            ver_paleta: false,
+            ver_pinceles: true,
+            ver_historial: false,
+            minimalista: true,
             texto_familia: "Comic Neue".into(),
             texto_tam: 48.0,
             fuentes_recientes: Vec::new(),

@@ -7,4 +7,6 @@
 - **Copiar y pegar** imágenes desde otros programas (también archivos copiados en el Explorador).
 - **Selección exacta al píxel.**
 - **Actualizaciones** desde la propia aplicación, sin reinstalar.
+- **Interfaz más tranquila**: color, paleta, pinceles, cómic e historial se pliegan y despliegan; las opciones menos usadas del pincel viven en el botón ⋯. `Tab` oculta todos los paneles.
+- **Instalador con personalidad**, que respeta tus accesos directos al actualizar.
 - Arreglado el cierre al borrar una capa, y una red de seguridad que guarda tu trabajo si algo falla.

@@ -783,40 +783,76 @@ impl Activa {
         );
         etiqueta(ui, ic::DROP_HALF, t::P_OPACIDAD);
         porcentaje(ui, &mut a.opacity);
-        etiqueta(ui, ic::DROP, t::P_FLUJO);
-        porcentaje(ui, &mut a.flow);
-        if a.punta.is_empty() {
-            etiqueta(ui, ic::CIRCLE_HALF, t::P_DUREZA);
-            porcentaje(ui, &mut a.hardness);
-        }
         etiqueta(ui, ic::WAVE_SINE, t::P_SUAVIZADO);
         porcentaje(ui, &mut a.smoothing);
-        {
-            use inkora_brush::ModoEstabilizador as M;
-            let corto = |m: M| match m {
-                M::Suavizado => "Suave",
-                M::Cuerda => "Cuerda",
-                M::Promedio => "Media",
-            };
-            egui::ComboBox::from_id_salt("barra_estab")
-                .selected_text(corto(a.estabilizador))
-                .width(64.0)
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut a.estabilizador, M::Suavizado, "Suavizado");
-                    ui.selectable_value(&mut a.estabilizador, M::Cuerda, "Cuerda (lazy)");
-                    ui.selectable_value(&mut a.estabilizador, M::Promedio, "Promedio ponderado");
-                })
-                .response
-                .on_hover_text("Tipo de estabilizador (más opciones en el editor del pincel)");
-        }
-        ui.separator();
-        ui.toggle_value(
-            &mut a.size_pressure,
-            format!("{} {}", ic::PEN_NIB, t::P_PRESION_TAMANO),
+        // Lo que se toca menos, plegado en un menú para que la barra respire.
+        let presion = a.size_pressure || a.opacity_pressure;
+        crate::texto_ui::menu_fijo(
+            ui,
+            format!(
+                "{}{}",
+                ic::DOTS_THREE,
+                if presion {
+                    format!(" {}", ic::PEN_NIB)
+                } else {
+                    String::new()
+                }
+            ),
+            |ui| {
+                egui::Grid::new("mas_pincel")
+                    .num_columns(2)
+                    .spacing([10.0, 6.0])
+                    .show(ui, |ui| {
+                        ui.label(t::P_FLUJO);
+                        porcentaje(ui, &mut a.flow);
+                        ui.end_row();
+                        if a.punta.is_empty() {
+                            ui.label(t::P_DUREZA);
+                            porcentaje(ui, &mut a.hardness);
+                            ui.end_row();
+                        }
+                        use inkora_brush::ModoEstabilizador as M;
+                        ui.label("Estabilizador");
+                        egui::ComboBox::from_id_salt("barra_estab")
+                            .selected_text(match a.estabilizador {
+                                M::Suavizado => "Suavizado",
+                                M::Cuerda => "Cuerda (lazy)",
+                                M::Promedio => "Promedio ponderado",
+                            })
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(
+                                    &mut a.estabilizador,
+                                    M::Suavizado,
+                                    "Suavizado",
+                                );
+                                ui.selectable_value(
+                                    &mut a.estabilizador,
+                                    M::Cuerda,
+                                    "Cuerda (lazy)",
+                                );
+                                ui.selectable_value(
+                                    &mut a.estabilizador,
+                                    M::Promedio,
+                                    "Promedio ponderado",
+                                );
+                            });
+                        ui.end_row();
+                        ui.label("Presión");
+                        ui.horizontal(|ui| {
+                            ui.toggle_value(
+                                &mut a.size_pressure,
+                                format!("{} {}", ic::PEN_NIB, t::P_PRESION_TAMANO),
+                            )
+                            .on_hover_text("La presión cambia el tamaño");
+                            ui.toggle_value(&mut a.opacity_pressure, t::P_PRESION_OPACIDAD)
+                                .on_hover_text("La presión cambia la opacidad");
+                        });
+                        ui.end_row();
+                    });
+                ui.weak("Todo lo demás, en el editor del pincel.");
+            },
         )
-        .on_hover_text("La presión cambia el tamaño");
-        ui.toggle_value(&mut a.opacity_pressure, t::P_PRESION_OPACIDAD)
-            .on_hover_text("La presión cambia la opacidad");
+        .on_hover_text("Flujo, dureza, estabilizador y presión");
         if modificado
             && ui
                 .button(ic::ARROW_COUNTER_CLOCKWISE)

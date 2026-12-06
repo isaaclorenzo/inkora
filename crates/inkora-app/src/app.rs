@@ -387,7 +387,13 @@ impl Activa {
     }
 
     fn crear(event_loop: &ActiveEventLoop, inicio: Instant) -> anyhow::Result<Self> {
-        let prefs = Preferencias::cargar();
+        let mut prefs = Preferencias::cargar();
+        if !prefs.minimalista {
+            prefs.minimalista = true;
+            prefs.panel_comic = false;
+            prefs.ver_historial = false;
+            prefs.ver_paleta = false;
+        }
         // Las fuentes del texto se cargan mientras se abre la ventana.
         crate::texto_ui::cargar_en_segundo_plano();
         #[cfg_attr(not(windows), allow(unused_mut))]
