@@ -332,7 +332,7 @@ impl Activa {
         };
         if !self
             .lienzo
-            .empezar_trazo(ip(0, pts[0]), pincel, &curva, color)
+            .empezar_trazo(ip(0, pts[0]), pincel, &curva, color, false)
         {
             return;
         }

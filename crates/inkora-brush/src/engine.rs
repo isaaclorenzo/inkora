@@ -148,6 +148,30 @@ pub struct StrokeEngine {
     pub longitud_total: Option<f32>,
     /// Últimas muestras sin suavizar (estabilizador por promedio).
     ventana: VecDeque<P>,
+    /// Semilla del ruido del borde irregular.
+    semilla_ruido: u32,
+    /// Primera estampación de un pincel que sigue la dirección: espera a
+    /// saber hacia dónde va el trazo (si no, sale atravesada).
+    pendiente: Option<P>,
+}
+
+/// Ruido de valor en una dimensión (−1..1), suave y repetible.
+fn ruido1(x: f32, semilla: u32) -> f32 {
+    fn h(i: i32, s: u32) -> f32 {
+        let mut v = (i as u32).wrapping_mul(0x9E37_79B1) ^ s.wrapping_mul(0x85EB_CA6B);
+        v ^= v >> 15;
+        v = v.wrapping_mul(0x2C1B_3C6D);
+        v ^= v >> 12;
+        v = v.wrapping_mul(0x297A_2D39);
+        v ^= v >> 15;
+        (v >> 8) as f32 / (1u32 << 23) as f32 - 1.0
+    }
+    let i = x.floor();
+    let f = x - i;
+    let t = f * f * (3.0 - 2.0 * f);
+    let a = h(i as i32, semilla);
+    let b = h(i as i32 + 1, semilla);
+    a + (b - a) * t
 }
 
 impl StrokeEngine {
@@ -174,6 +198,8 @@ impl StrokeEngine {
             zoom: 1.0,
             longitud_total: None,
             ventana: VecDeque::new(),
+            semilla_ruido: (semilla ^ (semilla >> 32)) as u32,
+            pendiente: None,
         }
     }
 
@@ -212,6 +238,7 @@ impl StrokeEngine {
         self.ultimo_tiempo = Some((ip.time, ip.x, ip.y));
         self.ventana.clear();
         self.ventana.push_back(p);
+        self.pendiente = None;
         // La primera estampación cae justo donde toca el lápiz.
         self.emit(p, out);
         self.to_next = self.spacing(p.p);
@@ -252,6 +279,10 @@ impl StrokeEngine {
         if let Some(&last) = self.ctrl.last() {
             self.push_ctrl(last, out);
             self.push_ctrl(last, out);
+        }
+        // Un toque sin moverse: la estampación pendiente sale con el ángulo base.
+        if let Some(p0) = self.pendiente.take() {
+            self.estampar(p0, out);
         }
         self.smooth = None;
         self.last_raw = None;
@@ -423,22 +454,67 @@ impl StrokeEngine {
     }
 
     fn emit(&mut self, p: P, out: &mut Vec<Dab>) {
+        if self.settings.angulo_modo == ModoAngulo::Direccion {
+            let Some((ux, uy)) = self.ultimo else {
+                self.pendiente = Some(p);
+                self.ultimo = Some((p.x, p.y));
+                return;
+            };
+            let (dx, dy) = (p.x - ux, p.y - uy);
+            if dx * dx + dy * dy <= 0.25 {
+                if self.pendiente.is_some() {
+                    return;
+                }
+            } else {
+                self.direccion = dy.atan2(dx);
+                self.ultimo = Some((p.x, p.y));
+                if let Some(p0) = self.pendiente.take() {
+                    self.estampar(p0, out);
+                }
+            }
+        } else {
+            if let Some((ux, uy)) = self.ultimo {
+                let (dx, dy) = (p.x - ux, p.y - uy);
+                if dx * dx + dy * dy > 0.25 {
+                    self.direccion = dy.atan2(dx);
+                }
+            }
+            self.ultimo = Some((p.x, p.y));
+        }
+        self.estampar(p, out);
+    }
+
+    /// Una estampación (o varias, con dispersión) en `p` con la dirección actual.
+    fn estampar(&mut self, p: P, out: &mut Vec<Dab>) {
         let s = self.settings.clone();
         let pr = self.curve.eval(p.p);
-        let opacity = s.opacity * if s.opacity_pressure { pr } else { 1.0 };
-        let flow = s.flow * if s.flow_pressure { pr } else { 1.0 };
+        let mut opacity = s.opacity * if s.opacity_pressure { pr } else { 1.0 };
+        let mut flow = s.flow * if s.flow_pressure { pr } else { 1.0 };
+        let mut diametro = self.diameter(p.p);
+        if s.agotamiento > 0.0 {
+            // La carga dura unas 14 veces el diámetro (más un poco); luego
+            // queda un resto que deja el trazo seco y entrecortado.
+            let largo = s.size * 14.0 + 100.0;
+            let t = (self.recorrido / largo).clamp(0.0, 1.0);
+            let gasto = s.agotamiento.clamp(0.0, 1.0) * t * t * (3.0 - 2.0 * t);
+            flow *= 1.0 - 0.85 * gasto;
+            opacity *= 1.0 - 0.5 * gasto;
+            diametro *= 1.0 - 0.25 * gasto;
+        }
+        if s.rugosidad > 0.0 {
+            // Dos octavas de ruido a lo largo del trazo: ondulación amplia
+            // y temblor fino del borde.
+            let r = s.rugosidad.clamp(0.0, 1.0);
+            let paso = (s.size * 0.9).max(2.0);
+            let u = self.recorrido / paso;
+            let n = ruido1(u, self.semilla_ruido) * 0.7
+                + ruido1(u * 4.3 + 17.0, self.semilla_ruido) * 0.3;
+            diametro *= (1.0 + n * 0.45 * r).max(0.2);
+            flow *= 1.0 - 0.3 * r * (0.5 + 0.5 * ruido1(u * 2.1 + 5.0, self.semilla_ruido));
+        }
         if opacity <= 0.0 || flow <= 0.0 {
             return;
         }
-        let diametro = self.diameter(p.p);
-        // Dirección del trazo para el ángulo.
-        if let Some((ux, uy)) = self.ultimo {
-            let (dx, dy) = (p.x - ux, p.y - uy);
-            if dx * dx + dy * dy > 0.25 {
-                self.direccion = dy.atan2(dx);
-            }
-        }
-        self.ultimo = Some((p.x, p.y));
         let base_angulo = match s.angulo_modo {
             ModoAngulo::Fijo => 0.0,
             ModoAngulo::Direccion => self.direccion,

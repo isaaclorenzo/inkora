@@ -817,12 +817,16 @@ impl Activa {
         let color = self.herramientas.color;
         let recta = self.mods.shift_key().then_some(self.ultimo_punto).flatten();
         let curva = self.herramientas.curva.clone();
+        let simular = self.prefs.presion_raton && s.kind != PointerKind::Pen;
         match recta {
             Some(desde) => {
                 // Mayús + clic: recta desde el último punto.
                 let mut p0 = self.punto(s, desde);
                 p0.time = 0.0;
-                if !self.lienzo.empezar_trazo(p0, pincel, &curva, color) {
+                if !self
+                    .lienzo
+                    .empezar_trazo(p0, pincel, &curva, color, simular)
+                {
                     return;
                 }
                 let d = ((doc.0 - desde.0).powi(2) + (doc.1 - desde.1).powi(2)).sqrt();
@@ -840,7 +844,7 @@ impl Activa {
             }
             None => {
                 let p = self.punto(s, doc);
-                self.lienzo.empezar_trazo(p, pincel, &curva, color);
+                self.lienzo.empezar_trazo(p, pincel, &curva, color, simular);
             }
         }
         self.ultimo_punto = Some(doc);

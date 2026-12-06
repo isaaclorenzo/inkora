@@ -264,6 +264,7 @@ impl Lienzo {
         pincel: Resuelto,
         curva: &PressureCurve,
         color: Color,
+        simular_presion: bool,
     ) -> bool {
         self.asentar();
         let Some(capa) = self.capa_editable() else {
@@ -276,6 +277,9 @@ impl Lienzo {
             .wrapping_add(1442695040888963407);
         let mut trazo = Trazo::new(pincel, curva.clone(), self.semilla);
         trazo.fijar_zoom(self.vista.zoom as f32);
+        if simular_presion {
+            trazo.simular_presion();
+        }
         let proteger_alfa = self.doc.layers[capa].lock_alpha;
         let mut tv = TrazoVivo {
             trazo,

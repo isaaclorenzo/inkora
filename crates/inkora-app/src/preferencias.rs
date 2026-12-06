@@ -106,6 +106,9 @@ pub struct Preferencias {
     pub inicio_al_arrancar: bool,
     /// Trabajos quitados de la página de inicio (los archivos siguen ahí).
     pub inicio_ocultos: Vec<PathBuf>,
+
+    /// Presión simulada con el ratón.
+    pub presion_raton: bool,
 }
 
 impl Default for Preferencias {
@@ -144,6 +147,7 @@ impl Default for Preferencias {
             fuentes_recientes: Vec::new(),
             fuentes_favoritas: Vec::new(),
             inicio_al_arrancar: true,
+            presion_raton: true,
             inicio_ocultos: Vec::new(),
         }
     }

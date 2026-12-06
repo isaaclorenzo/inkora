@@ -40,6 +40,7 @@ pub const CATEGORIAS: &[&str] = &[
     "Difuminar",
     "Textura",
     "Decoración",
+    "Efectos",
     "Borrador",
 ];
 
@@ -58,6 +59,9 @@ impl Biblioteca {
         }
         for (id, t) in generador::texturas() {
             recursos.texturas.insert(id.to_string(), Arc::new(t));
+        }
+        for (id, p) in crate::paquete::puntas() {
+            recursos.puntas.insert(id, Arc::new(p));
         }
         Self {
             pinceles: integrados(),
@@ -145,6 +149,8 @@ pub fn integrados() -> Vec<Pincel> {
         punta: "grafito".into(),
         textura: "papel".into(),
         textura_fuerza: dureza_tex,
+        // Grano fino, como el diente del papel de dibujo.
+        textura_escala: 0.5,
         textura_modo: ModoTextura::Restar,
         size: tam,
         min_size: 0.45,
@@ -587,7 +593,9 @@ pub fn integrados() -> Vec<Pincel> {
         "Tinta",
         BrushSettings {
             entrada: 12.0,
-            ..tinta(6.0, 0.05)
+            salida: 30.0,
+            rugosidad: 0.06,
+            ..tinta(6.0, 0.03)
         },
     ));
     v.push(p(
@@ -595,8 +603,10 @@ pub fn integrados() -> Vec<Pincel> {
         "Plumilla Maru",
         "Tinta",
         BrushSettings {
-            entrada: 8.0,
-            ..tinta(3.0, 0.08)
+            // La Maru es fina y pareja: casi no engorda con la presión.
+            entrada: 6.0,
+            salida: 14.0,
+            ..tinta(3.0, 0.35)
         },
     ));
     v.push(p(
@@ -605,6 +615,8 @@ pub fn integrados() -> Vec<Pincel> {
         "Tinta",
         BrushSettings {
             velocidad_tamano: 0.25,
+            correccion: 0.3,
+            salida: 24.0,
             ..tinta(8.0, 0.1)
         },
     ));
@@ -613,7 +625,9 @@ pub fn integrados() -> Vec<Pincel> {
         "Tinta estabilizada",
         "Tinta",
         BrushSettings {
-            smoothing: 0.8,
+            estabilizador: ModoEstabilizador::Cuerda,
+            smoothing: 0.5,
+            correccion: 0.4,
             ..tinta(7.0, 0.15)
         },
     ));
@@ -653,6 +667,8 @@ pub fn integrados() -> Vec<Pincel> {
             smoothing: 0.35,
             entrada: 20.0,
             velocidad_tamano: 0.3,
+            rugosidad: 0.15,
+            agotamiento: 0.25,
             ..d()
         },
     ));
@@ -666,6 +682,12 @@ pub fn integrados() -> Vec<Pincel> {
             size: 24.0,
             min_size: 0.3,
             spacing: 0.04,
+            flow: 0.9,
+            agotamiento: 0.8,
+            rugosidad: 0.3,
+            textura: "papel-rugoso".into(),
+            textura_fuerza: 0.55,
+            textura_modo: ModoTextura::Restar,
             ..d()
         },
     ));
@@ -679,9 +701,14 @@ pub fn integrados() -> Vec<Pincel> {
             size: 30.0,
             min_size: 0.05,
             spacing: 0.03,
-            flow: 0.9,
+            flow: 0.8,
             acumular: false,
             entrada: 25.0,
+            agotamiento: 0.7,
+            rugosidad: 0.25,
+            textura: "papel-rugoso".into(),
+            textura_fuerza: 0.35,
+            textura_modo: ModoTextura::Restar,
             ..d()
         },
     ));
@@ -981,6 +1008,7 @@ pub fn integrados() -> Vec<Pincel> {
         BrushSettings {
             punta: "salpicadura".into(),
             size: 80.0,
+            flow: 0.9,
             spacing: 0.8,
             dispersion: 0.5,
             jitter_tamano: 0.6,
@@ -1539,6 +1567,404 @@ pub fn integrados() -> Vec<Pincel> {
             size: 60.0,
             spacing: 0.1,
             jitter_valor: 0.05,
+            ..d()
+        },
+    ));
+
+    // ── Efectos ───────────────────────────────────────────────────────
+    // Puntas de imagen del paquete CC0 de rubberduck (OpenGameArt): texturas
+    // y efectos para fondos, impactos y ambiente de cómic.
+    let fx = |archivo: &str, tam: f32, espacio: f32, disp: f32, giro: f32, jt: f32| BrushSettings {
+        punta: crate::paquete::id(archivo),
+        size: tam,
+        spacing: espacio,
+        dispersion: disp,
+        jitter_angulo: giro,
+        jitter_tamano: jt,
+        angulo_modo: if giro > 0.0 {
+            ModoAngulo::Aleatorio
+        } else {
+            ModoAngulo::Fijo
+        },
+        size_pressure: false,
+        opacity_pressure: true,
+        smoothing: 0.0,
+        ..d()
+    };
+    let e = "Efectos";
+    for (id, nombre, ajustes) in [
+        (
+            "fx-explosion",
+            "Explosión",
+            fx("explode", 160.0, 0.35, 0.3, 1.0, 0.4),
+        ),
+        (
+            "fx-estallido",
+            "Estallido de partículas",
+            fx("explode-particles", 140.0, 0.5, 0.4, 1.0, 0.4),
+        ),
+        (
+            "fx-chispas",
+            "Chispas",
+            fx("exploding-sparks", 120.0, 0.6, 0.5, 1.0, 0.5),
+        ),
+        (
+            "fx-chispas-finas",
+            "Chispas finas",
+            fx("exploding-sparks-small", 90.0, 0.7, 0.6, 1.0, 0.5),
+        ),
+        (
+            "fx-fragmentos",
+            "Fragmentos brillantes",
+            fx("glowing-fragments", 110.0, 0.6, 0.5, 1.0, 0.4),
+        ),
+        (
+            "fx-impacto",
+            "Erizo de impacto",
+            fx("spikeball", 120.0, 1.2, 0.0, 1.0, 0.3),
+        ),
+        (
+            "fx-estrella",
+            "Estrella a mano",
+            fx("hand-drawn-star", 60.0, 1.6, 0.9, 1.0, 0.6),
+        ),
+        (
+            "fx-humo",
+            "Humo",
+            fx("weird-smoke", 150.0, 0.3, 0.3, 1.0, 0.4),
+        ),
+        (
+            "fx-nube",
+            "Nube de polvo",
+            fx("fuzzy", 140.0, 0.25, 0.3, 1.0, 0.4),
+        ),
+        (
+            "fx-salpicaduras",
+            "Salpicaduras",
+            fx("splatters", 120.0, 0.7, 0.6, 1.0, 0.5),
+        ),
+        (
+            "fx-gotas",
+            "Gotas y manchas",
+            fx("splatters2", 100.0, 0.8, 0.7, 1.0, 0.5),
+        ),
+        (
+            "fx-manchas",
+            "Manchas",
+            fx("patches", 140.0, 0.45, 0.4, 1.0, 0.4),
+        ),
+        (
+            "fx-suciedad",
+            "Suciedad",
+            fx("dirt", 150.0, 0.4, 0.4, 1.0, 0.4),
+        ),
+        (
+            "fx-grietas",
+            "Grietas",
+            fx("cracks", 150.0, 0.6, 0.4, 1.0, 0.3),
+        ),
+        (
+            "fx-suelo-agrietado",
+            "Suelo agrietado",
+            fx("cracks2", 160.0, 0.5, 0.3, 1.0, 0.3),
+        ),
+        (
+            "fx-aranazos",
+            "Arañazos",
+            fx("scratches", 120.0, 0.6, 0.5, 0.15, 0.4),
+        ),
+        (
+            "fx-rayado",
+            "Rayado",
+            fx("scratches2", 120.0, 0.45, 0.3, 0.05, 0.3),
+        ),
+        (
+            "fx-tachones",
+            "Tachones",
+            fx("crosses", 70.0, 0.5, 0.2, 0.2, 0.3),
+        ),
+        ("fx-roca", "Roca", fx("rocky1", 140.0, 0.4, 0.3, 1.0, 0.4)),
+        (
+            "fx-piedras",
+            "Piedras",
+            fx("circles", 120.0, 0.5, 0.4, 1.0, 0.4),
+        ),
+        (
+            "fx-cristales",
+            "Cristales",
+            fx("crystals", 120.0, 0.5, 0.4, 1.0, 0.4),
+        ),
+        (
+            "fx-lava",
+            "Lava y magma",
+            fx("lava", 150.0, 0.4, 0.3, 1.0, 0.3),
+        ),
+        (
+            "fx-corteza",
+            "Corteza",
+            BrushSettings {
+                angulo_modo: ModoAngulo::Direccion,
+                angulo: 90.0,
+                ..fx("bark", 120.0, 0.35, 0.0, 0.03, 0.15)
+            },
+        ),
+        (
+            "fx-madera",
+            "Veta de madera",
+            BrushSettings {
+                angulo_modo: ModoAngulo::Direccion,
+                ..fx("wood1", 150.0, 0.3, 0.0, 0.02, 0.1)
+            },
+        ),
+        (
+            "fx-muro",
+            "Muro viejo",
+            fx("structure2", 160.0, 0.45, 0.3, 0.0, 0.3),
+        ),
+        (
+            "fx-cascada",
+            "Cascada",
+            BrushSettings {
+                angulo_modo: ModoAngulo::Fijo,
+                ..fx("waterfall", 120.0, 0.35, 0.2, 0.0, 0.3)
+            },
+        ),
+        (
+            "fx-follaje",
+            "Follaje denso",
+            fx("nature1", 130.0, 0.45, 0.5, 1.0, 0.4),
+        ),
+        (
+            "fx-hojas",
+            "Hojas sueltas",
+            fx("vegetal", 110.0, 0.55, 0.6, 1.0, 0.4),
+        ),
+        (
+            "fx-maleza",
+            "Maleza",
+            fx("spiky", 130.0, 0.45, 0.4, 0.3, 0.4),
+        ),
+        ("fx-motas", "Motas", fx("flocks", 90.0, 0.6, 0.6, 1.0, 0.5)),
+        (
+            "fx-burbujas",
+            "Espuma y burbujas",
+            fx("bubbles", 140.0, 0.45, 0.4, 1.0, 0.4),
+        ),
+        (
+            "fx-burbujas-sueltas",
+            "Burbujas sueltas",
+            fx("bubbles2", 130.0, 0.6, 0.5, 1.0, 0.4),
+        ),
+        (
+            "fx-grano",
+            "Grano fino",
+            fx("fine-grain", 160.0, 0.3, 0.3, 1.0, 0.2),
+        ),
+        (
+            "fx-pinceladas",
+            "Pinceladas",
+            BrushSettings {
+                angulo_modo: ModoAngulo::Direccion,
+                angulo: 90.0,
+                ..fx("painted-style", 110.0, 0.3, 0.1, 0.05, 0.2)
+            },
+        ),
+    ] {
+        v.push(p(id, nombre, e, ajustes));
+    }
+
+    // ── Pinceles con carácter ──────────────────────────────────────────
+    // Borde irregular y carga que se gasta: el trazo cambia a lo largo del
+    // recorrido aunque se use el ratón.
+    v.push(p(
+        "tinta-rugosa",
+        "Tinta rugosa",
+        "Tinta",
+        BrushSettings {
+            size: 12.0,
+            min_size: 0.25,
+            hardness: 0.95,
+            spacing: 0.05,
+            rugosidad: 0.7,
+            agotamiento: 0.75,
+            textura: "papel-rugoso".into(),
+            textura_fuerza: 0.45,
+            textura_modo: ModoTextura::Restar,
+            entrada: 6.0,
+            ..d()
+        },
+    ));
+    v.push(p(
+        "tinta-rotulador-pincel",
+        "Rotulador pincel japonés",
+        "Tinta",
+        BrushSettings {
+            size: 14.0,
+            min_size: 0.05,
+            hardness: 1.0,
+            spacing: 0.04,
+            smoothing: 0.35,
+            estab_velocidad: true,
+            velocidad_tamano: 0.35,
+            rugosidad: 0.15,
+            entrada: 18.0,
+            salida: 46.0,
+            ..d()
+        },
+    ));
+    v.push(p(
+        "tinta-boligrafo",
+        "Bolígrafo",
+        "Tinta",
+        BrushSettings {
+            size: 2.6,
+            min_size: 0.75,
+            hardness: 0.9,
+            spacing: 0.06,
+            opacity: 0.92,
+            opacity_pressure: true,
+            rugosidad: 0.25,
+            textura: "papel".into(),
+            textura_fuerza: 0.25,
+            textura_modo: ModoTextura::Restar,
+            ..d()
+        },
+    ));
+    v.push(p(
+        "tinta-cana",
+        "Pluma de caña",
+        "Tinta",
+        BrushSettings {
+            size: 16.0,
+            min_size: 0.55,
+            hardness: 1.0,
+            spacing: 0.03,
+            redondez: 0.18,
+            angulo: 40.0,
+            rugosidad: 0.35,
+            agotamiento: 0.55,
+            ..d()
+        },
+    ));
+    v.push(p(
+        "tinta-temblorosa",
+        "Línea temblorosa",
+        "Tinta",
+        BrushSettings {
+            size: 5.0,
+            min_size: 0.4,
+            hardness: 1.0,
+            spacing: 0.04,
+            smoothing: 0.0,
+            rugosidad: 1.0,
+            ..d()
+        },
+    ));
+    v.push(p(
+        "tinta-salpicada",
+        "Tinta salpicada",
+        "Tinta",
+        BrushSettings {
+            size: 10.0,
+            min_size: 0.3,
+            hardness: 1.0,
+            spacing: 0.3,
+            cantidad: 3,
+            dispersion: 1.6,
+            jitter_tamano: 0.8,
+            size_pressure: true,
+            ..d()
+        },
+    ));
+    v.push(p(
+        "lapiz-cera",
+        "Cera",
+        "Lápiz",
+        BrushSettings {
+            size: 18.0,
+            min_size: 0.7,
+            hardness: 0.9,
+            spacing: 0.06,
+            rugosidad: 0.5,
+            textura: "papel-rugoso".into(),
+            textura_fuerza: 0.85,
+            textura_escala: 1.4,
+            textura_modo: ModoTextura::Restar,
+            opacity_pressure: true,
+            ..d()
+        },
+    ));
+    v.push(p(
+        "lapiz-tiza",
+        "Tiza",
+        "Lápiz",
+        BrushSettings {
+            punta: "tiza".into(),
+            size: 22.0,
+            min_size: 0.7,
+            spacing: 0.08,
+            rugosidad: 0.4,
+            jitter_angulo: 1.0,
+            textura: "papel-rugoso".into(),
+            textura_fuerza: 0.9,
+            textura_modo: ModoTextura::Restar,
+            flow: 0.8,
+            ..d()
+        },
+    ));
+    v.push(p(
+        "rotulador-gastado",
+        "Rotulador gastado",
+        "Rotulador",
+        BrushSettings {
+            size: 16.0,
+            min_size: 0.85,
+            hardness: 0.9,
+            spacing: 0.05,
+            redondez: 0.45,
+            angulo: 30.0,
+            agotamiento: 0.9,
+            rugosidad: 0.2,
+            textura: "papel".into(),
+            textura_fuerza: 0.6,
+            textura_modo: ModoTextura::Restar,
+            ..d()
+        },
+    ));
+    v.push(p(
+        "pintura-carga",
+        "Pincel cargado",
+        "Pintura",
+        BrushSettings {
+            size: 34.0,
+            min_size: 0.5,
+            hardness: 0.85,
+            spacing: 0.05,
+            agotamiento: 0.85,
+            rugosidad: 0.3,
+            textura: "papel-rugoso".into(),
+            textura_fuerza: 0.5,
+            textura_modo: ModoTextura::Restar,
+            opacity_pressure: true,
+            ..d()
+        },
+    ));
+    v.push(p(
+        "acuarela-carga",
+        "Acuarela que se seca",
+        "Acuarela",
+        BrushSettings {
+            size: 44.0,
+            min_size: 0.6,
+            hardness: 0.35,
+            spacing: 0.06,
+            opacity: 0.55,
+            flow: 0.35,
+            agotamiento: 0.7,
+            rugosidad: 0.45,
+            bordes_humedos: 0.6,
+            textura: "papel-rugoso".into(),
+            textura_fuerza: 0.4,
             ..d()
         },
     ));

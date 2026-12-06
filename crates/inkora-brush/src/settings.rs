@@ -145,6 +145,12 @@ pub struct BrushSettings {
     pub correccion: f32,
     /// Longitud de la salida afilada, en píxeles (se aplica al soltar).
     pub salida: f32,
+    /// Borde irregular (0..=1): el grosor ondula a lo largo del trazo, como
+    /// la tinta en un papel con fibra o un pincel que no carga parejo.
+    pub rugosidad: f32,
+    /// Carga (0..=1): la pintura se gasta a lo largo del trazo y el final
+    /// sale seco y entrecortado, como un pincel de verdad.
+    pub agotamiento: f32,
 }
 
 impl Default for BrushSettings {
@@ -191,6 +197,8 @@ impl Default for BrushSettings {
             estab_velocidad: false,
             correccion: 0.0,
             salida: 0.0,
+            rugosidad: 0.0,
+            agotamiento: 0.0,
         }
     }
 }

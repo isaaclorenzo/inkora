@@ -15,6 +15,7 @@ pub mod curve;
 pub mod directo;
 pub mod engine;
 pub mod generador;
+pub mod paquete;
 pub mod settings;
 pub mod stamp;
 pub mod tip;

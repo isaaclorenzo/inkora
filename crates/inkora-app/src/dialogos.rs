@@ -1310,6 +1310,15 @@ impl Activa {
                         }
                     });
                 });
+                ui.add_space(4.0);
+                ui.checkbox(
+                    &mut p.presion_raton,
+                    "Simular la presión con el ratón (trazos que entran y salen afilados)",
+                )
+                .on_hover_text(
+                    "Con el ratón, o con un lápiz que no envía presión, el grosor sigue \
+                     a la velocidad y los pinceles conservan su carácter.",
+                );
             });
             egui::CollapsingHeader::new(
                 RichText::new(format!("{} Rendimiento", ic::LIGHTNING)).strong(),

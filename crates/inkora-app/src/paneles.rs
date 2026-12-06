@@ -918,6 +918,16 @@ impl Activa {
                             fila(ui, "Bordes húmedos", |ui| {
                                 porcentaje(ui, &mut a.bordes_humedos);
                             });
+                            fila(ui, "Carga (se gasta)", |ui| {
+                                porcentaje(ui, &mut a.agotamiento).on_hover_text(
+                                    "La pintura se acaba a lo largo del trazo y el final sale seco",
+                                );
+                            });
+                            fila(ui, "Borde irregular", |ui| {
+                                porcentaje(ui, &mut a.rugosidad).on_hover_text(
+                                    "El grosor ondula a lo largo del trazo, como tinta en papel con fibra",
+                                );
+                            });
                             fila(ui, "Modo de fusión", |ui| {
                                 let mut m = BlendMode::de_clave(&a.fusion);
                                 if combo_fusion(ui, "fusion_pincel", &mut m, false) {

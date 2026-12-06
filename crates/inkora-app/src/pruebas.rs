@@ -216,7 +216,7 @@ fn trazo(l: &mut Lienzo, az: &mut Azar, pinceles: &[Resuelto], curva: &PressureC
     let mut x = az.f() * w;
     let mut y = az.f() * h;
     let color = Color::rgb(az.f(), az.f(), az.f());
-    if !l.empezar_trazo(InputPoint::new(x, y, az.f()), p, curva, color) {
+    if !l.empezar_trazo(InputPoint::new(x, y, az.f()), p, curva, color, az.f() < 0.3) {
         return;
     }
     for k in 0..(5 + az.hasta(30)) {

@@ -35,6 +35,8 @@ pub struct Trazo {
     entradas: Vec<InputPoint>,
     /// Tiles de un trazo descartado que hay que volver a dibujar.
     pendientes: Vec<TileCoord>,
+    /// Presión simulada en curso (ratón o lápiz sin presión).
+    simulada: Option<f32>,
 }
 
 impl Trazo {
@@ -51,7 +53,45 @@ impl Trazo {
             zoom: 1.0,
             entradas: Vec::with_capacity(512),
             pendientes: Vec::new(),
+            simulada: None,
         }
+    }
+
+    /// Para el ratón (o un lápiz que no envía presión): la presión se simula
+    /// con la velocidad, como la tinta de verdad (rápido, más fino), y los
+    /// pinceles sensibles a la presión entran y salen afilados. Así cada
+    /// pincel conserva su carácter aunque no haya lápiz. Va antes de `empezar`.
+    pub fn simular_presion(&mut self) {
+        let s = &mut self.pincel.ajustes;
+        if s.size_pressure && s.min_size < 0.9 {
+            if s.entrada <= 0.0 {
+                s.entrada = (s.size * 1.6).clamp(4.0, 90.0);
+            }
+            if s.salida <= 0.0 {
+                s.salida = (s.size * 2.4).clamp(6.0, 140.0);
+            }
+        }
+        self.motor = Self::motor(&self.pincel, &self.curva, self.semilla, self.zoom);
+        self.simulada = Some(0.85);
+    }
+
+    /// Presión de una muestra cuando se simula: sigue a la velocidad en la
+    /// pantalla con algo de inercia, para que no tiemble.
+    fn presion_simulada(&mut self, ip: &mut InputPoint) {
+        let Some(p) = self.simulada.as_mut() else {
+            return;
+        };
+        if let Some(q) = self.entradas.last() {
+            let dt = (ip.time - q.time) as f32;
+            if dt > 1e-4 {
+                let d = ((ip.x - q.x).powi(2) + (ip.y - q.y).powi(2)).sqrt();
+                let v = d / dt * self.zoom;
+                let t = ((v - 250.0) / 2600.0).clamp(0.0, 1.0);
+                let objetivo = 1.0 - 0.55 * t * t * (3.0 - 2.0 * t);
+                *p += (objetivo - *p) * 0.18;
+            }
+        }
+        ip.pressure = *p;
     }
 
     fn motor(pincel: &Resuelto, curva: &PressureCurve, semilla: u64, zoom: f32) -> StrokeEngine {
@@ -109,9 +149,10 @@ impl Trazo {
         Some(ip)
     }
 
-    pub fn empezar(&mut self, ip: InputPoint, grid: &TileGrid, d: &Destino) {
+    pub fn empezar(&mut self, mut ip: InputPoint, grid: &TileGrid, d: &Destino) {
         self.dabs.clear();
         self.entradas.clear();
+        self.presion_simulada(&mut ip);
         let Some(ip) = self.sanear(ip, d) else {
             // Empieza con la primera muestra válida.
             return;
@@ -121,7 +162,8 @@ impl Trazo {
         self.aplicar(grid, d);
     }
 
-    pub fn mover(&mut self, ip: InputPoint, grid: &TileGrid, d: &Destino) {
+    pub fn mover(&mut self, mut ip: InputPoint, grid: &TileGrid, d: &Destino) {
+        self.presion_simulada(&mut ip);
         let Some(ip) = self.sanear(ip, d) else {
             return;
         };
