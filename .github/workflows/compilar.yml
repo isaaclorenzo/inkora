@@ -58,6 +58,26 @@ jobs:
             target/release/examples/penbot.exe
           retention-days: 7
 
+      # Instalador con NSIS (viene en la imagen de Windows; si no, por choco).
+      - name: Instalador
+        shell: pwsh
+        run: |
+          $nsis = "${env:ProgramFiles(x86)}\NSIS"
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            if (-not (Test-Path "$nsis\makensis.exe")) { choco install nsis -y --no-progress }
+            $env:PATH += ";$nsis"
+          }
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          makensis /V2 /DVERSION=$version instalador\inkora.nsi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem target/release/*-instalador.exe | ForEach-Object { "{0}: {1:N2} MB" -f $_.Name, ($_.Length / 1MB) }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inkora-instalador
+          path: target/release/*-instalador.exe
+          retention-days: 14
+
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 

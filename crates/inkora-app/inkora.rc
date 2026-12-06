@@ -1,5 +1,7 @@
 #define RT_MANIFEST 24
 1 ICON "../../assets/inkora.ico"
+// Icono de los documentos .ink (el instalador lo asocia como inkora.exe,-2).
+2 ICON "../../assets/inkora_documento.ico"
 1 RT_MANIFEST "../../assets/inkora.manifest"
 
 1 VERSIONINFO

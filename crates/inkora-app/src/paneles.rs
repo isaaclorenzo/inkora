@@ -391,7 +391,7 @@ impl Activa {
                     if let Some(t) = tex {
                         let ri = egui::Rect::from_min_size(
                             r.min + egui::vec2(4.0, 2.0),
-                            egui::vec2(r.width() * 0.55, r.height() - 4.0),
+                            egui::vec2(r.width() * 0.52, r.height() - 4.0),
                         );
                         p.image(
                             t.id(),
@@ -405,17 +405,28 @@ impl Activa {
                     } else {
                         nombre.clone()
                     };
-                    p.text(
-                        egui::pos2(r.min.x + r.width() * 0.58, r.center().y),
-                        egui::Align2::LEFT_CENTER,
+                    // Nombres largos: hasta dos líneas y «…» si aún no caben.
+                    let x_texto = r.min.x + r.width() * 0.56;
+                    let mut job = egui::text::LayoutJob::single_section(
                         texto,
-                        egui::FontId::proportional(12.5),
-                        if sel {
-                            ui.visuals().strong_text_color()
-                        } else {
-                            ui.visuals().text_color()
-                        },
+                        egui::TextFormat::simple(
+                            egui::FontId::proportional(12.5),
+                            if sel {
+                                ui.visuals().strong_text_color()
+                            } else {
+                                ui.visuals().text_color()
+                            },
+                        ),
                     );
+                    job.wrap = egui::text::TextWrapping {
+                        max_width: (r.max.x - x_texto - 12.0).max(20.0),
+                        max_rows: 2,
+                        break_anywhere: false,
+                        overflow_character: Some('…'),
+                    };
+                    let galeria = p.layout_job(job);
+                    let pos = egui::pos2(x_texto, r.center().y - galeria.size().y / 2.0);
+                    p.galley(pos, galeria, Color32::WHITE);
                     if *usuario {
                         p.text(
                             r.right_top() + egui::vec2(-4.0, 3.0),
