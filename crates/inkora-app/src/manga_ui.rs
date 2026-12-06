@@ -871,14 +871,15 @@ fn dibujar_trama(
         densidad,
         color: Color::BLACK,
     };
-    // Muestreo grueso: un rectángulo por celda de 2 px, a 300 ppp.
+    // Una muestra por celda de 2 px. El periodo se mide en celdas y se
+    // acota para que la trama se lea a este tamaño sin crear moiré.
     let celda = 2.0;
+    let periodo = (300.0 / lpi.max(1.0)).clamp(3.5, 10.0);
     let n = (r.width() / celda) as i32;
     let mut mesh = egui::Mesh::default();
     for j in 0..n {
         for i in 0..n {
-            let (x, y) = (i as f32 * 3.0, j as f32 * 3.0);
-            let k = manga_muestra(&t, x, y);
+            let k = t.cobertura(i as f32 + 0.5, j as f32 + 0.5, periodo);
             if k <= 0.02 {
                 continue;
             }
@@ -891,8 +892,4 @@ fn dibujar_trama(
         }
     }
     p.add(egui::Shape::mesh(mesh));
-}
-
-fn manga_muestra(t: &Trama, x: f32, y: f32) -> f32 {
-    t.cobertura(x, y, (150.0 / t.lpi.max(1.0)).max(2.0))
 }
