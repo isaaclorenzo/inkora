@@ -574,6 +574,7 @@ impl Activa {
                     }
                     Herramienta::Pluma => self.opciones_pluma(ui),
                     Herramienta::Texto => self.opciones_texto(ui),
+                    Herramienta::Recortar => self.opciones_recorte(ui),
                     Herramienta::Mesa => self.opciones_mesa(ui),
                     Herramienta::Degradado => {
                         use inkora_core::fill::TipoDegradado as T;
@@ -878,6 +879,10 @@ impl Activa {
         self.guias_gesto(&painter, &a_pant);
         self.guias_transformacion(&painter, &a_pant);
         self.dibujar_texto(&painter, &a_pant, ui.ctx());
+        if self.herramientas.activa == Herramienta::Recortar && self.lienzo.transformacion.is_none()
+        {
+            self.dibujar_recorte(&painter, &a_pant);
+        }
         self.aviso(&painter, rect, ui.ctx());
         self.cursor_pincel(ui, &painter, rect, &resp, ppp, &a_pant);
     }
@@ -1097,6 +1102,11 @@ impl Activa {
             (_, Herramienta::Lupa) => egui::CursorIcon::ZoomIn,
             (_, Herramienta::GirarVista) => egui::CursorIcon::AllScroll,
             (_, Herramienta::Mover) => egui::CursorIcon::Move,
+            (_, Herramienta::Texto) => egui::CursorIcon::Text,
+            (_, Herramienta::Recortar) => {
+                let v = (c.0 - self.origen.0, c.1 - self.origen.1);
+                self.cursor_recorte(self.lienzo.vista.pantalla_a_doc(v))
+            }
             (
                 _,
                 Herramienta::Marco

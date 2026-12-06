@@ -116,6 +116,11 @@ pub(crate) enum Gesto {
     TextoMover {
         ultimo: (f64, f64),
     },
+    Recorte {
+        agarre: crate::recorte_ui::AgarreRecorte,
+        inicio: (f64, f64),
+        r0: crate::recorte_ui::Recorte,
+    },
 }
 
 pub(crate) struct Activa {
@@ -734,6 +739,7 @@ impl Activa {
                         }
                     }
                 }
+                Herramienta::Recortar => self.recorte_presionar(doc),
                 Herramienta::Texto => match self.texto_presionar(doc) {
                     Some(g) => g,
                     None => return,
@@ -920,6 +926,7 @@ impl Activa {
             Gesto::TextoNuevo { .. } | Gesto::TextoSeleccion | Gesto::TextoMover { .. } => {
                 self.texto_mover(doc)
             }
+            Gesto::Recorte { .. } => self.recorte_mover(doc),
             Gesto::Marco { inicio, fin, .. } => {
                 let mut f = doc;
                 if self.mods.shift_key() && !matches!(self.herramientas.sel_op, MaskOp::Add) {
@@ -1260,6 +1267,13 @@ impl Activa {
             }
         }
         if self.herramientas.activa == Herramienta::Pluma && self.pluma_tecla(key) {
+            return true;
+        }
+        if self.herramientas.activa == Herramienta::Recortar
+            && self.gesto.is_none()
+            && !m.any()
+            && self.recorte_tecla(key)
+        {
             return true;
         }
         if !self.poligono.is_empty() {

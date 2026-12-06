@@ -313,7 +313,7 @@ impl Activa {
             Depuracion => self.ver_depuracion = !self.ver_depuracion,
 
             HMover | HMarco | HLazo | HVarita | HPincel | HBorrador | HRelleno | HDegradado
-            | HCuentagotas | HMano | HLupa | HGirar | HPluma | HMesa | HTexto => {
+            | HCuentagotas | HMano | HLupa | HGirar | HPluma | HMesa | HTexto | HRecortar => {
                 let nueva = match c {
                     HMover => Herramienta::Mover,
                     HMarco => Herramienta::Marco,
@@ -328,6 +328,7 @@ impl Activa {
                     HLupa => Herramienta::Lupa,
                     HPluma => Herramienta::Pluma,
                     HTexto => Herramienta::Texto,
+                    HRecortar => Herramienta::Recortar,
                     HMesa => Herramienta::Mesa,
                     _ => Herramienta::GirarVista,
                 };
@@ -391,6 +392,10 @@ impl Activa {
         }
         if nueva != Herramienta::Texto {
             self.lienzo.confirmar_texto();
+        }
+        // Al volver a Recortar, el marco empieza cubriendo todo el lienzo.
+        if nueva == Herramienta::Recortar && self.herramientas.activa != nueva {
+            self.herramientas.recorte.marco = None;
         }
         let h = &mut self.herramientas;
         if h.activa != nueva {

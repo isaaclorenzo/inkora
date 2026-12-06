@@ -27,16 +27,18 @@ pub enum Herramienta {
     Pluma,
     Mesa,
     Texto,
+    Recortar,
 }
 
 impl Herramienta {
     /// En el orden de la barra de herramientas (los `None` son separadores).
-    pub const BARRA: [Option<Herramienta>; 18] = [
+    pub const BARRA: [Option<Herramienta>; 19] = [
         Some(Herramienta::Mover),
         Some(Herramienta::Mesa),
         Some(Herramienta::Marco),
         Some(Herramienta::Lazo),
         Some(Herramienta::Varita),
+        Some(Herramienta::Recortar),
         None,
         Some(Herramienta::Pincel),
         Some(Herramienta::Borrador),
@@ -69,6 +71,7 @@ impl Herramienta {
             Herramienta::Pluma => Comando::HPluma,
             Herramienta::Mesa => Comando::HMesa,
             Herramienta::Texto => Comando::HTexto,
+            Herramienta::Recortar => Comando::HRecortar,
         }
     }
 
@@ -174,6 +177,7 @@ pub struct Herramientas {
     pub colores_degradado: ColoresDegradado,
     /// Ajustes del próximo texto (familia, tamaño, contorno...).
     pub texto: inkora_core::Texto,
+    pub recorte: crate::recorte_ui::OpcionesRecorte,
 }
 
 impl Herramientas {
@@ -223,6 +227,7 @@ impl Herramientas {
                 tam: p.texto_tam.clamp(1.0, 4000.0),
                 ..Default::default()
             },
+            recorte: Default::default(),
         }
     }
 

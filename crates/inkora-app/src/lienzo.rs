@@ -1759,6 +1759,17 @@ impl Lienzo {
         );
     }
 
+    /// Recorta (o agranda) el lienzo con la herramienta Recortar. `girado`:
+    /// el marco estaba girado, se interpola.
+    pub fn recortar(&mut self, m: Afin, (ancho, alto): (u32, u32), girado: bool) {
+        let interp = if girado {
+            Interpolacion::Bilineal
+        } else {
+            Interpolacion::Cercano
+        };
+        self.transformar_lienzo(m, (ancho, alto, self.doc.dpi), interp, t::HIS_RECORTAR);
+    }
+
     /// Gira el lienzo en cuartos de vuelta (1 = 90° a la derecha).
     pub fn girar_lienzo(&mut self, cuartos: i32) {
         let (w, h) = (self.doc.width as f64, self.doc.height as f64);

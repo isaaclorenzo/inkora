@@ -313,6 +313,7 @@ comandos! {
     HPluma => ("herramienta.pluma", Herramienta, "Pluma (trazados)", ic::BEZIER_CURVE, ["P"], false),
     HMesa => ("herramienta.mesa", Herramienta, "Mesa de trabajo", ic::PICTURE_IN_PICTURE, ["Mayús+V"], false),
     HTexto => ("herramienta.texto", Herramienta, "Texto", ic::TEXT_T, ["T"], false),
+    HRecortar => ("herramienta.recortar", Herramienta, "Recortar", ic::CROP, ["C"], false),
 
     PincelMenor => ("pincel.menor", Pincel, "Reducir tamaño del pincel", ic::MINUS_CIRCLE, ["["], true),
     PincelMayor => ("pincel.mayor", Pincel, "Aumentar tamaño del pincel", ic::PLUS_CIRCLE, ["]"], true),

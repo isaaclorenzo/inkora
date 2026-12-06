@@ -19,6 +19,7 @@ mod paneles;
 mod preferencias;
 #[cfg(test)]
 mod pruebas;
+mod recorte_ui;
 mod registro;
 mod sistema;
 mod tema;
