@@ -1197,6 +1197,88 @@ pub fn integrados() -> Vec<Pincel> {
             ..d()
         },
     ));
+    for (id, nombre, tex, fuerza, modo) in [
+        (
+            "textura-washi",
+            "Papel de arroz",
+            "washi",
+            0.8,
+            ModoTextura::Multiplicar,
+        ),
+        (
+            "textura-kraft",
+            "Papel kraft",
+            "kraft",
+            0.8,
+            ModoTextura::Multiplicar,
+        ),
+        (
+            "textura-granulado",
+            "Granulado",
+            "acuarela-grano",
+            0.85,
+            ModoTextura::Restar,
+        ),
+        (
+            "textura-lino",
+            "Lino",
+            "lino",
+            0.75,
+            ModoTextura::Multiplicar,
+        ),
+        (
+            "textura-vaquero",
+            "Tela vaquera",
+            "vaquero",
+            0.8,
+            ModoTextura::Multiplicar,
+        ),
+        (
+            "textura-madera",
+            "Madera",
+            "madera",
+            0.85,
+            ModoTextura::Restar,
+        ),
+        (
+            "textura-marmol",
+            "Mármol",
+            "marmol",
+            0.8,
+            ModoTextura::Multiplicar,
+        ),
+        (
+            "textura-pergamino",
+            "Pergamino",
+            "pergamino",
+            0.7,
+            ModoTextura::Multiplicar,
+        ),
+        (
+            "textura-malla",
+            "Malla hexagonal",
+            "malla",
+            1.0,
+            ModoTextura::Multiplicar,
+        ),
+    ] {
+        v.push(p(
+            id,
+            nombre,
+            "Textura",
+            BrushSettings {
+                size: 70.0,
+                hardness: 0.6,
+                spacing: 0.08,
+                size_pressure: false,
+                opacity_pressure: true,
+                textura: tex.into(),
+                textura_fuerza: fuerza,
+                textura_modo: modo,
+                ..d()
+            },
+        ));
+    }
     v.push(p(
         "textura-trama",
         "Trama de líneas",
