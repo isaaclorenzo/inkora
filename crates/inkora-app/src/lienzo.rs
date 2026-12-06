@@ -59,6 +59,10 @@ pub struct Lienzo {
     pub trazado_activo: Option<usize>,
     pub trazado_abierto: bool,
     pub mesa_activa: Option<usize>,
+    /// Guías, trazados y mesas al empezar el gesto o la edición en curso.
+    extras_antes: Option<inkora_core::Extras>,
+    /// `version` tras el último cambio de papel (para juntar los seguidos).
+    papel_version: Option<u64>,
     pub doc: Document,
     pub historial: History,
     pub vista: Vista,
@@ -129,6 +133,8 @@ impl Lienzo {
             trazado_activo: None,
             trazado_abierto: false,
             mesa_activa: None,
+            extras_antes: None,
+            papel_version: None,
         };
         l.actualizar_contorno();
         l
@@ -345,22 +351,28 @@ impl Lienzo {
     // ----- Historial -------------------------------------------------------
 
     pub fn deshacer(&mut self) {
+        self.cerrar_extras(t::HIS_EXTRAS);
         if self.ocupado() {
             self.cancelar_transformacion();
             return;
         }
         self.cancelar_previa();
+        let papel = self.doc.background;
         if let Some(a) = self.historial.undo(&mut self.doc) {
+            self.reiniciar_gpu |= papel != self.doc.background;
             self.afectado(a);
         }
     }
 
     pub fn rehacer(&mut self) {
+        self.cerrar_extras(t::HIS_EXTRAS);
         if self.ocupado() {
             return;
         }
         self.cancelar_previa();
+        let papel = self.doc.background;
         if let Some(a) = self.historial.redo(&mut self.doc) {
+            self.reiniciar_gpu |= papel != self.doc.background;
             self.afectado(a);
         }
     }
@@ -374,6 +386,7 @@ impl Lienzo {
                 self.actualizar_contorno();
             }
             inkora_core::Affected::Selection => self.actualizar_contorno(),
+            inkora_core::Affected::Extras => {}
         }
         self.cambio();
     }
@@ -445,11 +458,42 @@ impl Lienzo {
         self.doc.active
     }
 
-    /// Cambia las guías de página (no pasa por el historial).
+    /// Cambia las guías de página.
     pub fn poner_guias(&mut self, g: Option<inkora_core::Guias>) {
         if self.doc.guias != g {
+            self.abrir_extras();
             self.doc.guias = g;
-            self.cambio();
+            self.cerrar_extras(if g.is_some() {
+                "Guías de página"
+            } else {
+                "Quitar guías"
+            });
+        }
+    }
+
+    /// Empieza a editar guías, trazados o mesas: recuerda cómo estaban.
+    /// Si ya había una edición abierta, se sigue con ella.
+    pub fn abrir_extras(&mut self) {
+        if self.extras_antes.is_none() {
+            self.extras_antes = Some(self.doc.extras());
+        }
+    }
+
+    /// Termina la edición abierta con `abrir_extras` y la registra como un
+    /// solo paso del historial (si algo cambió).
+    pub fn cerrar_extras(&mut self, nombre: &str) {
+        let Some(antes) = self.extras_antes.take() else {
+            return;
+        };
+        let despues = self.doc.extras();
+        if antes != despues {
+            self.registrar(
+                nombre,
+                Edit::Extras {
+                    before: Box::new(antes),
+                    after: Box::new(despues),
+                },
+            );
         }
     }
 
@@ -509,7 +553,14 @@ impl Lienzo {
         self.asentar();
         let i = self.doc.active;
         let bloque = self.doc.block(i);
-        if bloque.len() >= self.doc.layers.len() {
+        // Siempre queda al menos una capa de píxeles donde pintar.
+        let queda_raster = self
+            .doc
+            .layers
+            .iter()
+            .enumerate()
+            .any(|(j, l)| !bloque.contains(&j) && !l.is_group());
+        if !queda_raster {
             self.avisar(t::AV_ULTIMA_CAPA);
             return;
         }
@@ -645,6 +696,9 @@ impl Lienzo {
 
     /// Lleva la capa activa arriba o abajo del todo dentro de su carpeta.
     pub fn mover_capa_extremo(&mut self, arriba: bool) {
+        self.asentar();
+        // Se mueve paso a paso sin registrar y al final se registra una vez.
+        let inicial = self.doc.structure();
         for _ in 0..self.doc.layers.len() {
             let padre = self.doc.active_layer().parent;
             let antes = self.doc.active;
@@ -672,11 +726,20 @@ impl Lienzo {
             for (k, e) in mov.into_iter().enumerate() {
                 orden.insert(destino + k, e);
             }
-            self.aplicar_orden(antes_orden, orden);
+            if antes_orden == orden {
+                break;
+            }
+            self.doc.apply_structure(&orden);
+        }
+        let final_ = self.doc.structure();
+        if final_ != inicial {
+            // `aplicar_orden` vuelve a aplicar el orden final (no cambia nada)
+            // y lo registra como un solo paso.
+            self.aplicar_orden(inicial, final_);
         }
     }
 
-    /// Reordena según `orden` y lo registra (un solo paso si se repite).
+    /// Reordena según `orden` y lo registra como un paso.
     fn aplicar_orden(
         &mut self,
         antes: Vec<(LayerId, Option<LayerId>)>,
@@ -713,14 +776,25 @@ impl Lienzo {
         let mut orden = antes.clone();
         let mov: Vec<_> = orden.drain(bloque.clone()).collect();
         let sobre_id = self.doc.layers[sobre].id;
-        let pos = |id: LayerId| orden.iter().position(|(i, _)| *i == id).unwrap_or(0);
-        let pos_sobre = pos(sobre_id);
+        // Posiciones en `orden`, que ya no tiene el bloque que se mueve.
+        let pos = |id: LayerId| orden.iter().position(|(i, _)| *i == id);
+        let Some(pos_sobre) = pos(sobre_id) else {
+            return;
+        };
         let (destino, padre) = match donde {
             Soltar::Dentro if self.doc.layers[sobre].is_group() => (pos_sobre, Some(sobre_id)),
             Soltar::Debajo => {
-                // Debajo de todo el bloque de `sobre` (si es carpeta, de su contenido).
-                let primera = self.doc.layers[self.doc.block(sobre).start].id;
-                (pos(primera), self.doc.layers[sobre].parent)
+                // Debajo de todo el bloque de `sobre` (si es carpeta, de su
+                // contenido), sin contar lo que se mueve: puede estar dentro.
+                let primera = self
+                    .doc
+                    .block(sobre)
+                    .find(|j| !bloque.contains(j))
+                    .map_or(sobre_id, |j| self.doc.layers[j].id);
+                (
+                    pos(primera).unwrap_or(pos_sobre),
+                    self.doc.layers[sobre].parent,
+                )
             }
             _ => (pos_sobre + 1, self.doc.layers[sobre].parent),
         };
@@ -764,6 +838,10 @@ impl Lienzo {
             l.parent.and_then(|p| self.doc.index_of(p))
         };
         let Some(gi) = gi else { return };
+        if self.doc.layers.len() <= 1 {
+            self.avisar(t::AV_ULTIMA_CAPA);
+            return;
+        }
         let antes = DocState::of(&self.doc);
         let gid = self.doc.layers[gi].id;
         let padre = self.doc.layers[gi].parent;
@@ -1500,8 +1578,7 @@ impl Lienzo {
     fn transformar_lienzo(
         &mut self,
         m: Afin,
-        ancho: u32,
-        alto: u32,
+        (ancho, alto, dpi): (u32, u32, f32),
         interp: Interpolacion,
         nombre: &str,
     ) {
@@ -1547,6 +1624,7 @@ impl Lienzo {
             .filter(|s| !s.is_empty());
         self.doc.width = ancho;
         self.doc.height = alto;
+        self.doc.dpi = dpi;
         self.actualizar_contorno();
         self.reiniciar_gpu = true;
         self.registrar_lienzo(nombre, antes);
@@ -1556,8 +1634,7 @@ impl Lienzo {
     pub fn tamano_imagen(&mut self, ancho: u32, alto: u32, dpi: f32, interp: Interpolacion) {
         let (w, h) = (self.doc.width as f64, self.doc.height as f64);
         let m = Afin::escala(ancho as f64 / w, alto as f64 / h);
-        self.transformar_lienzo(m, ancho, alto, interp, t::HIS_TAMANO_IMAGEN);
-        self.doc.dpi = dpi;
+        self.transformar_lienzo(m, (ancho, alto, dpi), interp, t::HIS_TAMANO_IMAGEN);
     }
 
     /// `ancla`: (0, 0) arriba a la izquierda, (0.5, 0.5) centro…
@@ -1609,8 +1686,7 @@ impl Lienzo {
         let dy = ((alto as f64 - self.doc.height as f64) * ancla.1).round();
         self.transformar_lienzo(
             Afin::traslacion(dx, dy),
-            ancho,
-            alto,
+            (ancho, alto, self.doc.dpi),
             Interpolacion::Cercano,
             t::HIS_TAMANO_LIENZO,
         );
@@ -1627,8 +1703,7 @@ impl Lienzo {
         }
         self.transformar_lienzo(
             Afin::traslacion(-b.x0 as f64, -b.y0 as f64),
-            b.width() as u32,
-            b.height() as u32,
+            (b.width() as u32, b.height() as u32, self.doc.dpi),
             Interpolacion::Cercano,
             t::HIS_RECORTAR,
         );
@@ -1658,8 +1733,7 @@ impl Lienzo {
         };
         self.transformar_lienzo(
             m,
-            nw as u32,
-            nh as u32,
+            (nw as u32, nh as u32, self.doc.dpi),
             Interpolacion::Cercano,
             t::HIS_GIRAR_LIENZO,
         );
@@ -1672,15 +1746,30 @@ impl Lienzo {
         } else {
             Afin::traslacion(0.0, h).tras(&Afin::escala(1.0, -1.0))
         };
-        let (a, b) = (self.doc.width, self.doc.height);
-        self.transformar_lienzo(m, a, b, Interpolacion::Cercano, t::HIS_VOLTEAR_LIENZO);
+        let tam = (self.doc.width, self.doc.height, self.doc.dpi);
+        self.transformar_lienzo(m, tam, Interpolacion::Cercano, t::HIS_VOLTEAR_LIENZO);
     }
 
     pub fn cambiar_papel(&mut self, c: Color) {
-        self.doc.background = c;
-        self.marcar_todo();
+        if self.doc.background == c {
+            return;
+        }
+        self.asentar();
         self.reiniciar_gpu = true;
-        self.cambio();
+        self.marcar_todo();
+        // Cambios seguidos (arrastrar en el selector) son un solo paso.
+        let seguido = self.papel_version == Some(self.version)
+            && self.historial.last_name() == Some(t::HIS_PAPEL);
+        if seguido {
+            self.doc.background = c;
+            self.historial.amend_last_canvas(&self.doc);
+            self.cambio();
+        } else {
+            let antes = DocState::of(&self.doc);
+            self.doc.background = c;
+            self.registrar_lienzo(t::HIS_PAPEL, antes);
+        }
+        self.papel_version = Some(self.version);
     }
 
     // ----- Portapapeles ---------------------------------------------------------

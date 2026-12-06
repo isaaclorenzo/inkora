@@ -44,6 +44,14 @@ pub const TAMANOS_MESA: &[(&str, i32, i32)] = &[
     ("A4 a 300 ppp", 2480, 3508),
 ];
 
+/// «Base N» con el primer N que no usa ningún nombre de `usados`.
+fn nombre_libre<'a>(base: &str, usados: impl Iterator<Item = &'a str> + Clone) -> String {
+    (1..)
+        .map(|n| format!("{base} {n}"))
+        .find(|c| usados.clone().all(|u| u != c))
+        .unwrap_or_else(|| base.to_string())
+}
+
 fn dist(a: (f32, f32), b: (f32, f32)) -> f32 {
     ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)).sqrt()
 }
@@ -101,7 +109,6 @@ impl Activa {
                     let nodo = &mut t.nodos[n];
                     nodo.entrada = nodo.p;
                     nodo.salida = nodo.p;
-                    self.lienzo.marcar_modificado();
                     return None;
                 }
                 return Some(Gesto::Pluma {
@@ -132,11 +139,11 @@ impl Activa {
         let i = match self.trazado_activo() {
             Some(i) if self.lienzo.trazado_abierto && !self.lienzo.doc.trazados[i].cerrado => i,
             _ => {
-                let n = self.lienzo.doc.trazados.len() + 1;
-                self.lienzo
-                    .doc
-                    .trazados
-                    .push(Trazado::nuevo(format!("Trazado {n}")));
+                let nombre = nombre_libre(
+                    "Trazado",
+                    self.lienzo.doc.trazados.iter().map(|t| t.nombre.as_str()),
+                );
+                self.lienzo.doc.trazados.push(Trazado::nuevo(nombre));
                 let i = self.lienzo.doc.trazados.len() - 1;
                 self.lienzo.trazado_activo = Some(i);
                 self.lienzo.trazado_abierto = true;
@@ -232,6 +239,7 @@ impl Activa {
                 true
             }
             K::Backspace if self.lienzo.trazado_abierto => {
+                self.lienzo.abrir_extras();
                 let t = &mut self.lienzo.doc.trazados[i];
                 t.nodos.pop();
                 if t.nodos.is_empty() {
@@ -239,7 +247,7 @@ impl Activa {
                     self.lienzo.trazado_activo = None;
                     self.lienzo.trazado_abierto = false;
                 }
-                self.lienzo.marcar_modificado();
+                self.lienzo.cerrar_extras(crate::textos::HIS_PLUMA);
                 true
             }
             _ => false,
@@ -395,19 +403,21 @@ impl Activa {
                     .on_hover_text("Unir el último punto con el primero")
                     .clicked()
             {
+                self.lienzo.abrir_extras();
                 self.lienzo.doc.trazados[i].cerrado = true;
                 self.lienzo.trazado_abierto = false;
-                self.lienzo.marcar_modificado();
+                self.lienzo.cerrar_extras(crate::textos::HIS_PLUMA);
             }
             if ui
                 .button(ic::TRASH)
                 .on_hover_text("Eliminar este trazado")
                 .clicked()
             {
+                self.lienzo.abrir_extras();
                 self.lienzo.doc.trazados.remove(i);
                 self.lienzo.trazado_activo = None;
                 self.lienzo.trazado_abierto = false;
-                self.lienzo.marcar_modificado();
+                self.lienzo.cerrar_extras("Eliminar trazado");
             }
         }
         ui.weak("Clic: esquina · Arrastrar: curva · Alt: romper manecilla · Ctrl: mover puntos · Intro: terminar");
@@ -462,10 +472,13 @@ impl Activa {
             });
         }
         // Fuera: se dibuja una mesa nueva.
-        let n = self.lienzo.doc.mesas.len() + 1;
+        let nombre = nombre_libre(
+            "Mesa de trabajo",
+            self.lienzo.doc.mesas.iter().map(|m| m.nombre.as_str()),
+        );
         let (x, y) = (p.0.round() as i32, p.1.round() as i32);
         self.lienzo.doc.mesas.push(Mesa {
-            nombre: format!("Mesa de trabajo {n}"),
+            nombre,
             rect: IRect::new(x, y, x, y),
         });
         let i = self.lienzo.doc.mesas.len() - 1;
@@ -551,12 +564,13 @@ impl Activa {
         if (ancho, alto) != (d.width, d.height) {
             self.lienzo.tamano_lienzo(ancho, alto, (0.0, 0.0));
         }
+        self.lienzo.abrir_extras();
         self.lienzo.doc.mesas.push(Mesa {
             nombre: nombre.to_string(),
             rect: r,
         });
         self.lienzo.mesa_activa = Some(self.lienzo.doc.mesas.len() - 1);
-        self.lienzo.marcar_modificado();
+        self.lienzo.cerrar_extras(crate::textos::HIS_MESA);
         self.lienzo.ajustar_vista();
     }
 
@@ -566,6 +580,8 @@ impl Activa {
         };
         self.lienzo.asentar();
         let base = self.lienzo.nombre();
+        // Nombres de archivo válidos en Windows y sin repetir.
+        let mut usados = std::collections::HashSet::new();
         let zonas: Vec<(IRect, std::path::PathBuf)> = self
             .lienzo
             .doc
@@ -574,16 +590,32 @@ impl Activa {
             .map(|m| {
                 let limpio: String = m
                     .nombre
+                    .trim()
                     .chars()
-                    .map(|c| if "\\/:*?\"<>|".contains(c) { '_' } else { c })
+                    .map(|c| {
+                        if "\\/:*?\"<>|".contains(c) || c.is_control() {
+                            '_'
+                        } else {
+                            c
+                        }
+                    })
                     .collect();
-                (m.rect, carpeta.join(format!("{base} - {limpio}.png")))
+                let mut archivo = format!("{base} - {limpio}");
+                let mut k = 2;
+                while !usados.insert(archivo.to_lowercase()) {
+                    archivo = format!("{base} - {limpio} ({k})");
+                    k += 1;
+                }
+                (m.rect, carpeta.join(format!("{archivo}.png")))
             })
             .collect();
         let doc = self.lienzo.doc.clone();
-        let n = zonas.len();
+        let total = zonas.len();
         match inkora_io::exportar_regiones(&doc, &zonas) {
-            Ok(()) => self.lienzo.avisar(format!("{n} mesas exportadas")),
+            Ok(n) if n < total => self.lienzo.avisar(format!(
+                "{n} de {total} mesas exportadas (las demás están fuera del lienzo)"
+            )),
+            Ok(n) => self.lienzo.avisar(format!("{n} mesas exportadas")),
             Err(e) => {
                 log::error!("exportar mesas: {e:#}");
                 self.lienzo.avisar("No se pudieron exportar las mesas");
@@ -601,9 +633,10 @@ impl Activa {
                     if ui.selectable_label(false, n).clicked() {
                         match activa {
                             Some(i) => {
+                                self.lienzo.abrir_extras();
                                 let r = &mut self.lienzo.doc.mesas[i].rect;
                                 *r = IRect::new(r.x0, r.y0, r.x0 + w, r.y0 + h);
-                                self.lienzo.marcar_modificado();
+                                self.lienzo.cerrar_extras(crate::textos::HIS_MESA);
                             }
                             None => self.anadir_mesa(n, w, h),
                         }
@@ -622,25 +655,36 @@ impl Activa {
                 }
                 None => (self.lienzo.doc.width as i32, self.lienzo.doc.height as i32),
             };
-            let n = self.lienzo.doc.mesas.len() + 1;
-            self.anadir_mesa(&format!("Mesa de trabajo {n}"), w, h);
+            let nombre = nombre_libre(
+                "Mesa de trabajo",
+                self.lienzo.doc.mesas.iter().map(|m| m.nombre.as_str()),
+            );
+            self.anadir_mesa(&nombre, w, h);
         }
         if let Some(i) = activa {
             ui.separator();
             let m = &mut self.lienzo.doc.mesas[i];
-            let r = ui.add(egui::TextEdit::singleline(&mut m.nombre).desired_width(140.0));
-            ui.weak(format!("{} × {} px", m.rect.width(), m.rect.height()));
+            let (ancho, alto) = (m.rect.width(), m.rect.height());
+            let mut nombre = m.nombre.clone();
+            let r = ui.add(egui::TextEdit::singleline(&mut nombre).desired_width(140.0));
+            ui.weak(format!("{ancho} × {alto} px"));
             if r.changed() {
+                self.lienzo.abrir_extras();
+                self.lienzo.doc.mesas[i].nombre = nombre;
                 self.lienzo.marcar_modificado();
+            }
+            if r.lost_focus() {
+                self.lienzo.cerrar_extras("Renombrar mesa");
             }
             if ui
                 .button(ic::TRASH)
                 .on_hover_text("Eliminar la mesa (el dibujo se queda)")
                 .clicked()
             {
+                self.lienzo.abrir_extras();
                 self.lienzo.doc.mesas.remove(i);
                 self.lienzo.mesa_activa = None;
-                self.lienzo.marcar_modificado();
+                self.lienzo.cerrar_extras("Eliminar mesa");
             }
         }
         ui.separator();

@@ -41,11 +41,12 @@ pub fn exportar_png(doc: &Document, ruta: &Path) -> Result<()> {
 pub fn exportar_regiones(
     doc: &Document,
     zonas: &[(inkora_core::IRect, std::path::PathBuf)],
-) -> Result<()> {
+) -> Result<usize> {
     comprobar_tamano(doc)?;
     let mut buf = componer(doc, doc.background.to_premul());
     despremultiplicar(&mut buf);
     let (w, h) = (doc.width as i32, doc.height as i32);
+    let mut escritas = 0;
     for (r, ruta) in zonas {
         let r = r.intersect(&inkora_core::IRect::new(0, 0, w, h));
         if r.width() <= 0 || r.height() <= 0 {
@@ -65,8 +66,9 @@ pub fn exportar_regiones(
             )?;
             Ok(())
         })?;
+        escritas += 1;
     }
-    Ok(())
+    Ok(escritas)
 }
 
 /// Exporta el documento a JPG (calidad 92). Lo transparente se aplana sobre

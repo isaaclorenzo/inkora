@@ -16,6 +16,8 @@ mod lienzo;
 mod manga_ui;
 mod paneles;
 mod preferencias;
+#[cfg(test)]
+mod pruebas;
 mod registro;
 mod sistema;
 mod tema;

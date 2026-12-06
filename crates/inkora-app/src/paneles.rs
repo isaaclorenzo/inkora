@@ -87,7 +87,8 @@ impl Activa {
                     .show(ui, |ui| {
                         ui.add_space(4.0);
                         titulo(ui, ic::HOURGLASS, t::PANEL_HISTORIAL);
-                        self.panel_historial(ui);
+                        let libre = self.dialogo.is_none();
+                        ui.add_enabled_ui(libre, |ui| self.panel_historial(ui));
                     });
                 // Manga y cómic: desplegable, encima del historial.
                 let abierto = self.prefs.panel_comic;
@@ -97,13 +98,18 @@ impl Activa {
                 } else {
                     p.exact_size(30.0)
                 };
+                // Con un diálogo abierto, capas, historial y generadores
+                // quedan en solo lectura (ver `permitido_con_dialogo`).
+                let libre = self.dialogo.is_none();
                 p.show(ui, |ui| {
-                    ui.add_space(4.0);
-                    self.panel_comic(ui);
+                    ui.add_enabled_ui(libre, |ui| {
+                        ui.add_space(4.0);
+                        self.panel_comic(ui);
+                    });
                 });
                 ui.add_space(4.0);
                 titulo(ui, ic::STACK, t::PANEL_CAPAS);
-                self.panel_capas(ui);
+                ui.add_enabled_ui(libre, |ui| self.panel_capas(ui));
             });
         self.prefs.ancho_panel = r.response.rect.width().round();
     }

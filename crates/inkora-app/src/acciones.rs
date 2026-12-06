@@ -13,6 +13,9 @@ impl Activa {
     /// ¿Tiene sentido el comando ahora? (para atenuarlo en los menús).
     pub(crate) fn habilitado(&self, c: Comando) -> bool {
         use Comando::*;
+        if !self.permitido_con_dialogo(c) {
+            return false;
+        }
         let l = &self.lienzo;
         let d = &l.doc;
         let capa = d.active_layer();
@@ -52,6 +55,18 @@ impl Activa {
         )
     }
 
+    /// Con un diálogo abierto solo se permiten comandos que no tocan el
+    /// documento ni abren otro diálogo: si no, la vista previa del diálogo
+    /// (filtros, tramas, viñetas…) quedaría sobre otra capa o se perdería.
+    pub(crate) fn permitido_con_dialogo(&self, c: Comando) -> bool {
+        use crate::comandos::Categoria as K;
+        self.dialogo.is_none()
+            || (matches!(
+                c.categoria(),
+                K::Vista | K::Herramienta | K::Pincel | K::Ayuda
+            ) && !matches!(c, Comando::Preferencias | Comando::EditarAtajos))
+    }
+
     /// Comandos que no tocan el documento: se pueden usar durante una transformación.
     fn no_edita(c: Comando) -> bool {
         use crate::comandos::Categoria as K;
@@ -69,6 +84,11 @@ impl Activa {
     pub(crate) fn ejecutar(&mut self, c: Comando) {
         use Comando::*;
         if self.gesto.is_some() {
+            return;
+        }
+        if !self.permitido_con_dialogo(c) {
+            self.lienzo
+                .avisar("Cierra el diálogo abierto para seguir editando");
             return;
         }
         if !Self::no_edita(c) {

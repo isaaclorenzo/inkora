@@ -67,9 +67,13 @@ impl LayerProps {
 pub struct DocState {
     pub width: u32,
     pub height: u32,
+    pub dpi: f32,
+    pub background: crate::Color,
     pub layers: Vec<Layer>,
     pub active: usize,
     pub selection: Option<Mask>,
+    /// Guías, trazados y mesas: se mueven con el lienzo al girarlo o recortarlo.
+    pub extras: crate::Extras,
 }
 
 impl DocState {
@@ -77,18 +81,24 @@ impl DocState {
         Self {
             width: d.width,
             height: d.height,
+            dpi: d.dpi,
+            background: d.background,
             layers: d.layers.clone(),
             active: d.active,
             selection: d.selection.clone(),
+            extras: d.extras(),
         }
     }
 
     fn restore(&self, d: &mut Document) {
         d.width = self.width;
         d.height = self.height;
+        d.dpi = self.dpi;
+        d.background = self.background;
         d.layers = self.layers.clone();
         d.active = self.active;
         d.selection = self.selection.clone();
+        d.set_extras(self.extras.clone());
     }
 
     fn bytes(&self) -> usize {
@@ -140,6 +150,11 @@ pub enum Edit {
         before: Box<DocState>,
         after: Box<DocState>,
     },
+    /// Guías, trazados de la Pluma o mesas de trabajo.
+    Extras {
+        before: Box<crate::Extras>,
+        after: Box<crate::Extras>,
+    },
     /// Varios cambios que se deshacen juntos.
     Group(Vec<Edit>),
 }
@@ -151,6 +166,8 @@ pub enum Affected {
     All,
     /// Solo cambió la selección.
     Selection,
+    /// Solo cambiaron guías, trazados o mesas: no hay píxeles que recomponer.
+    Extras,
 }
 
 impl Edit {
@@ -162,6 +179,13 @@ impl Edit {
                 upper.grid().bytes() + changes.len() * Tile::BYTES
             }
             Edit::MoveLayer { .. } | Edit::Props { .. } | Edit::Structure { .. } => 64,
+            Edit::Extras { before, after } => {
+                let n = |e: &crate::Extras| {
+                    e.trazados.iter().map(|t| t.nodos.len()).sum::<usize>() * 24
+                        + e.mesas.len() * 64
+                };
+                128 + n(before) + n(after)
+            }
             Edit::Selection { before, after } => {
                 before.as_ref().map_or(0, |m| m.bytes()) + after.as_ref().map_or(0, |m| m.bytes())
             }
@@ -269,6 +293,10 @@ impl Edit {
                 (if forward { after } else { before }).restore(doc);
                 Affected::All
             }
+            Edit::Extras { before, after } => {
+                doc.set_extras((if forward { after } else { before }).as_ref().clone());
+                Affected::Extras
+            }
             Edit::Group(v) => {
                 let mut todo = false;
                 let mut tiles = Vec::new();
@@ -283,6 +311,7 @@ impl Edit {
                         Affected::All => todo = true,
                         Affected::Tiles(t) => tiles.extend(t),
                         Affected::Selection => sel = true,
+                        Affected::Extras => {}
                     }
                 }
                 if todo {
@@ -368,6 +397,30 @@ impl History {
         let a = e.edit.apply(doc, true);
         self.undo.push_back(e);
         Some(a)
+    }
+
+    /// Nombre del último paso que se puede deshacer.
+    pub fn last_name(&self) -> Option<&str> {
+        self.undo.back().map(|e| e.name.as_str())
+    }
+
+    /// Si el último paso es un cambio de lienzo, pone el documento actual
+    /// como su estado final: así un ajuste continuo (arrastrar un selector
+    /// de color) queda en un solo paso. Devuelve si lo hizo.
+    pub fn amend_last_canvas(&mut self, doc: &Document) -> bool {
+        if !self.redo.is_empty() {
+            return false;
+        }
+        match self.undo.back_mut() {
+            Some(Entry {
+                edit: Edit::Canvas { after, .. },
+                ..
+            }) => {
+                **after = DocState::of(doc);
+                true
+            }
+            _ => false,
+        }
     }
 
     pub fn can_undo(&self) -> bool {

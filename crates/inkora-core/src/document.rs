@@ -128,6 +128,15 @@ pub struct Mesa {
     pub rect: IRect,
 }
 
+/// Lo que el documento guarda además de los píxeles y se dibuja encima del
+/// lienzo: guías de página, trazados de la Pluma y mesas de trabajo.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Extras {
+    pub guias: Option<Guias>,
+    pub trazados: Vec<crate::trazado::Trazado>,
+    pub mesas: Vec<Mesa>,
+}
+
 #[derive(Clone)]
 pub struct Document {
     pub width: u32,
@@ -170,6 +179,20 @@ impl Document {
         let id = d.new_layer_id();
         d.layers.push(Layer::raster(id, first_layer));
         d
+    }
+
+    pub fn extras(&self) -> Extras {
+        Extras {
+            guias: self.guias,
+            trazados: self.trazados.clone(),
+            mesas: self.mesas.clone(),
+        }
+    }
+
+    pub fn set_extras(&mut self, e: Extras) {
+        self.guias = e.guias;
+        self.trazados = e.trazados;
+        self.mesas = e.mesas;
     }
 
     pub fn new_layer_id(&mut self) -> LayerId {

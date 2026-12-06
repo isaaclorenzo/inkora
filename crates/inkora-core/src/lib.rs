@@ -22,7 +22,7 @@ pub mod vista;
 
 pub use blend::BlendMode;
 pub use color::Color;
-pub use document::{Document, Guias, Layer, LayerId, LayerKind, Mesa, Reference};
+pub use document::{Document, Extras, Guias, Layer, LayerId, LayerKind, Mesa, Reference};
 pub use grid::TileGrid;
 pub use history::{Affected, DocState, Edit, History, LayerProps, TileChange};
 pub use mask::{Mask, MaskOp};

@@ -625,6 +625,17 @@ impl Activa {
             } else {
                 Gesto::Desplazar(v)
             }
+        } else if self.dialogo.is_some() {
+            // Con un diálogo abierto el lienzo solo se mira: navegar y
+            // tomar colores.
+            match self.herramientas.activa {
+                Herramienta::Mano => Gesto::Desplazar(v),
+                Herramienta::Lupa => Gesto::Zoom { ancla: v, y: v.1 },
+                Herramienta::GirarVista => Gesto::Rotar(self.angulo(v)),
+                Herramienta::Cuentagotas => Gesto::Cuentagotas,
+                _ if self.mods.alt_key() => Gesto::Cuentagotas,
+                _ => return,
+            }
         } else if let Some(g) = self.gesto_transformacion(v, doc) {
             g
         } else if s.eraser {
@@ -684,14 +695,27 @@ impl Activa {
                     inicio: doc,
                     fin: doc,
                 },
-                Herramienta::Pluma => match self.pluma_presionar(doc) {
-                    Some(g) => g,
-                    None => return,
-                },
-                Herramienta::Mesa => match self.mesa_presionar(doc) {
-                    Some(g) => g,
-                    None => return,
-                },
+                // Cada gesto de la Pluma o de la Mesa es un paso del historial.
+                Herramienta::Pluma => {
+                    self.lienzo.abrir_extras();
+                    match self.pluma_presionar(doc) {
+                        Some(g) => g,
+                        None => {
+                            self.lienzo.cerrar_extras(t::HIS_PLUMA);
+                            return;
+                        }
+                    }
+                }
+                Herramienta::Mesa => {
+                    self.lienzo.abrir_extras();
+                    match self.mesa_presionar(doc) {
+                        Some(g) => g,
+                        None => {
+                            self.lienzo.cerrar_extras(t::HIS_MESA);
+                            return;
+                        }
+                    }
+                }
                 Herramienta::Mover => {
                     if self.lienzo.empezar_transformacion(true) {
                         let m0 = self
@@ -1084,7 +1108,11 @@ impl Activa {
                     self.lienzo.deseleccionar();
                 }
             }
-            Some(Gesto::Mesa { mesa, que, .. }) => self.mesa_soltar(mesa, que),
+            Some(Gesto::Mesa { mesa, que, .. }) => {
+                self.mesa_soltar(mesa, que);
+                self.lienzo.cerrar_extras(t::HIS_MESA);
+            }
+            Some(Gesto::Pluma { .. }) => self.lienzo.cerrar_extras(t::HIS_PLUMA),
             Some(Gesto::Degradado { inicio, fin }) => {
                 if (fin.0 - inicio.0).abs() + (fin.1 - inicio.1).abs() < 1.0 {
                     self.lienzo.cancelar_previa();
@@ -1167,7 +1195,7 @@ impl Activa {
                 continue;
             };
             // Teclas con significado fijo según el contexto.
-            if !repeat && self.tecla_contexto(key, modifiers) {
+            if !repeat && self.dialogo.is_none() && self.tecla_contexto(key, modifiers) {
                 continue;
             }
             let logico = Atajo::de_evento(key, modifiers);
