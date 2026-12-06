@@ -1243,6 +1243,90 @@ mod tests {
         v
     }
 
+    /// ABR v1 con una punta de 3×2 comprimida con RLE.
+    fn abr_v1_muestra() -> Vec<u8> {
+        // Una punta de 3×2 comprimida.
+        let mut cuerpo = Vec::new();
+        cuerpo.extend_from_slice(&0u32.to_be_bytes()); // misc
+        cuerpo.extend_from_slice(&25u16.to_be_bytes()); // espaciado
+        cuerpo.push(1); // antialias
+        cuerpo.extend_from_slice(&[0; 8]); // límites cortos
+        for v in [0i32, 0, 2, 3] {
+            cuerpo.extend_from_slice(&v.to_be_bytes());
+        }
+        cuerpo.extend_from_slice(&8u16.to_be_bytes());
+        cuerpo.push(1); // RLE
+        cuerpo.extend_from_slice(&2u16.to_be_bytes());
+        cuerpo.extend_from_slice(&2u16.to_be_bytes());
+        cuerpo.extend_from_slice(&[0xFE, 200]); // fila 1: 200 200 200
+        cuerpo.extend_from_slice(&[0xFE, 10]);
+        let mut d = Vec::new();
+        d.extend_from_slice(&1u16.to_be_bytes());
+        d.extend_from_slice(&1u16.to_be_bytes());
+        d.extend_from_slice(&2u16.to_be_bytes());
+        d.extend_from_slice(&(cuerpo.len() as u32).to_be_bytes());
+        d.extend_from_slice(&cuerpo);
+        d
+    }
+
+    /// KPP de Krita: un PNG con el preajuste en un bloque tEXt.
+    fn kpp_muestra() -> Vec<u8> {
+        let xml = r#"<Preset paintopid="paintbrush" name="Tinta &amp; agua"><param type="string" name="brush_definition"><![CDATA[<Brush type="auto_brush" spacing="0.05" angle="0" randomness="0" density="1" useAutoSpacing="0"><MaskGenerator diameter="42" ratio="0.5" hfade="0.9" vfade="0.9" spikes="2" type="circle" antialiasEdges="1"/></Brush>]]></param><param type="string" name="OpacityValue"><![CDATA[0.8]]></param><param name="CompositeOp" type="string"><![CDATA[normal]]></param></Preset>"#;
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        let mut chunk = b"preset\0".to_vec();
+        chunk.extend_from_slice(xml.as_bytes());
+        png.extend_from_slice(&(chunk.len() as u32).to_be_bytes());
+        png.extend_from_slice(b"tEXt");
+        png.extend_from_slice(&chunk);
+        png.extend_from_slice(&[0; 4]);
+        png
+    }
+
+    /// Archivos rotos, truncados o que no son lo que dicen: deben dar un
+    /// error, nunca tumbar el programa.
+    #[test]
+    fn archivos_rotos_no_tumban_el_programa() {
+        let mut semilla = 0x1234_5678u32;
+        let mut azar = move || {
+            semilla = semilla.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (semilla >> 24) as u8
+        };
+        let px: Vec<u8> = (0..64).map(|i| i * 4).collect();
+        let validos: Vec<Vec<u8>> = vec![
+            gbr_v2("Roto", 8, 8, &px),
+            abr_v1_muestra(),
+            kpp_muestra(),
+            b"8BIM".to_vec(),
+            b"PK\x03\x04".to_vec(),
+            b"\x89PNG\r\n\x1a\n".to_vec(),
+        ];
+        let exts = [
+            "abr", "kpp", "bundle", "sut", "gbr", "gih", "png", "jpg", "zip",
+        ];
+        for ext in exts {
+            for base in &validos {
+                // Todos los cortes posibles de un archivo bueno.
+                for n in 0..base.len() {
+                    let _ = importar_datos(&base[..n], ext, "roto");
+                }
+                // Y versiones con bytes cambiados al azar.
+                for _ in 0..40 {
+                    let mut d = base.clone();
+                    for _ in 0..4 {
+                        let i = azar() as usize % d.len();
+                        d[i] = azar();
+                    }
+                    let _ = importar_datos(&d, ext, "roto");
+                }
+            }
+            // Basura pura de varios tamaños.
+            for n in [0usize, 1, 7, 64, 600] {
+                let d: Vec<u8> = (0..n).map(|_| azar()).collect();
+                let _ = importar_datos(&d, ext, "roto");
+            }
+        }
+    }
+
     #[test]
     fn lee_gbr_y_gih() {
         let px: Vec<u8> = (0..16).map(|i| i * 16).collect();
@@ -1273,27 +1357,7 @@ mod tests {
 
     #[test]
     fn lee_abr_v1_con_rle() {
-        // Una punta de 3×2 comprimida.
-        let mut cuerpo = Vec::new();
-        cuerpo.extend_from_slice(&0u32.to_be_bytes()); // misc
-        cuerpo.extend_from_slice(&25u16.to_be_bytes()); // espaciado
-        cuerpo.push(1); // antialias
-        cuerpo.extend_from_slice(&[0; 8]); // límites cortos
-        for v in [0i32, 0, 2, 3] {
-            cuerpo.extend_from_slice(&v.to_be_bytes());
-        }
-        cuerpo.extend_from_slice(&8u16.to_be_bytes());
-        cuerpo.push(1); // RLE
-        cuerpo.extend_from_slice(&2u16.to_be_bytes());
-        cuerpo.extend_from_slice(&2u16.to_be_bytes());
-        cuerpo.extend_from_slice(&[0xFE, 200]); // fila 1: 200 200 200
-        cuerpo.extend_from_slice(&[0xFE, 10]);
-        let mut d = Vec::new();
-        d.extend_from_slice(&1u16.to_be_bytes());
-        d.extend_from_slice(&1u16.to_be_bytes());
-        d.extend_from_slice(&2u16.to_be_bytes());
-        d.extend_from_slice(&(cuerpo.len() as u32).to_be_bytes());
-        d.extend_from_slice(&cuerpo);
+        let d = abr_v1_muestra();
         let v = abr::leer(&d).unwrap();
         assert_eq!(v.len(), 1);
         assert_eq!(v[0].1.px, vec![200, 200, 200, 10, 10, 10]);
@@ -1302,14 +1366,7 @@ mod tests {
 
     #[test]
     fn lee_kpp_de_texto_png() {
-        let xml = r#"<Preset paintopid="paintbrush" name="Tinta &amp; agua"><param type="string" name="brush_definition"><![CDATA[<Brush type="auto_brush" spacing="0.05" angle="0" randomness="0" density="1" useAutoSpacing="0"><MaskGenerator diameter="42" ratio="0.5" hfade="0.9" vfade="0.9" spikes="2" type="circle" antialiasEdges="1"/></Brush>]]></param><param type="string" name="OpacityValue"><![CDATA[0.8]]></param><param name="CompositeOp" type="string"><![CDATA[normal]]></param></Preset>"#;
-        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
-        let mut chunk = b"preset\0".to_vec();
-        chunk.extend_from_slice(xml.as_bytes());
-        png.extend_from_slice(&(chunk.len() as u32).to_be_bytes());
-        png.extend_from_slice(b"tEXt");
-        png.extend_from_slice(&chunk);
-        png.extend_from_slice(&[0; 4]);
+        let png = kpp_muestra();
         let p = krita::kpp(&png, "archivo").unwrap();
         assert_eq!(p.nombre, "Tinta & agua");
         assert_eq!(p.ajustes.size, 42.0);
