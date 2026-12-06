@@ -170,6 +170,3 @@ pub const ATAJOS: &[(&str, &str)] = &[
 
 pub const VERSION: &str = "Versión";
 pub const LEMA: &str = "Estudio de ilustración digital ultraligero.";
-
-pub const VERSION: &str = "Versión";
-pub const LEMA: &str = "Estudio de ilustración digital ultraligero.";

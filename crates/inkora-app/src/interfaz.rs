@@ -480,7 +480,8 @@ impl Activa {
             return;
         };
         let pos = egui::pos2((c.0 / ppp as f64) as f32, (c.1 / ppp as f64) as f32);
-        if !rect.contains(pos) || !(resp.contains_pointer() || self.captura == Captura::Lienzo) {
+        let encima = resp.contains_pointer() || self.captura == Captura::Lienzo;
+        if !encima || !rect.contains(pos) {
             return;
         }
         let h = self.herramientas.activa;
