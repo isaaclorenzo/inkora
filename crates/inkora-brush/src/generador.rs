@@ -362,10 +362,13 @@ pub fn puntas() -> Vec<(&'static str, Punta)> {
         "pincel-seco",
         Punta::new(
             "Pincel seco",
+            // Ancha a lo largo de `w` (de través al trazo, que avanza por `u`)
+            // y con huecos que solo cambian en `w`: al arrastrarla, cada hueco
+            // deja una raya continua, como las cerdas de un pincel casi seco.
             vec![imagen(lado, |u, w| {
-                let x = (u + 1.0) * 64.0;
-                let rayas = fbm(x * 3.0, 1.0, 128, 16, 2, 71);
-                disco(u * 0.9, w * 1.6, 0.6) * suave(0.4, 0.55, rayas)
+                let y = (w + 1.0) * 64.0;
+                let rayas = fbm(1.0, y * 3.0, 128, 16, 2, 71);
+                disco(u * 1.6, w * 0.9, 0.6) * suave(0.48, 0.6, rayas)
             })],
         ),
     ));
@@ -586,9 +589,21 @@ pub fn texturas() -> Vec<(&'static str, Textura)> {
         (
             "cemento",
             tex("Cemento", &|x, y| {
-                let a = fbm(x, y, lado, 4, 5, 7);
-                let poros = suave(0.15, 0.22, fbm(x, y, lado, 64, 1, 8));
-                a * 0.9 * poros + 0.15
+                // Grano fino, manchas medianas y poros redondeados (el ruido
+                // de varias octavas evita los poros cuadrados).
+                let grano = fbm(x, y, lado, 64, 3, 7);
+                let manchas = fbm(x, y, lado, 8, 3, 9);
+                let poros = suave(0.14, 0.24, fbm(x, y, lado, 32, 3, 8));
+                (0.3 + grano * 0.45 + manchas * 0.3) * poros
+            }),
+        ),
+        (
+            "trama",
+            // Líneas diagonales cada 8 px (256 es múltiplo: sin costuras). Al
+            // estar en el lienzo, las líneas siguen de un toque al siguiente.
+            tex("Trama de líneas", &|x, y| {
+                let l = ((x + y) / 8.0).rem_euclid(1.0);
+                1.0 - suave(0.14, 0.24, (l - 0.5).abs())
             }),
         ),
     ]

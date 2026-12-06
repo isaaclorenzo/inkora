@@ -546,8 +546,8 @@ pub fn integrados() -> Vec<Pincel> {
             size: 40.0,
             min_size: 0.5,
             spacing: 0.05,
-            textura: "lienzo".into(),
-            textura_fuerza: 0.5,
+            textura: "papel-rugoso".into(),
+            textura_fuerza: 0.35,
             textura_modo: ModoTextura::Restar,
             ..d()
         },
@@ -892,10 +892,13 @@ pub fn integrados() -> Vec<Pincel> {
         "Trama de líneas",
         "Textura",
         BrushSettings {
-            punta: "trama".into(),
             size: 50.0,
-            spacing: 0.5,
+            hardness: 0.85,
+            spacing: 0.08,
             size_pressure: false,
+            textura: "trama".into(),
+            textura_fuerza: 1.0,
+            textura_modo: ModoTextura::Multiplicar,
             ..d()
         },
     ));
