@@ -88,6 +88,9 @@ jobs:
           $menu = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Inkora.lnk"
           if (-not (Test-Path "$dir\inkora.exe")) { throw "No se instaló inkora.exe" }
           if (-not (Test-Path $menu)) { throw "Falta el acceso del menú Inicio" }
+          $fuentes = (Get-ChildItem "$dir\fuentes" -Recurse -Include *.ttf, *.otf).Count
+          if ($fuentes -lt 100) { throw "Faltan las tipografías ($fuentes)" }
+          "Tipografías instaladas: $fuentes"
           $ext = (Get-ItemProperty 'HKLM:\Software\Classes\.ink').'(default)'
           if ($ext -ne 'Inkora.Documento') { throw "La extensión .ink no está asociada ($ext)" }
           $abrir = (Get-ItemProperty 'HKLM:\Software\Classes\Inkora.Documento\shell\open\command').'(default)'
@@ -100,6 +103,7 @@ jobs:
           Start-Process "$dir\desinstalar.exe" -ArgumentList '/S' -Wait
           for ($i = 0; $i -lt 60 -and (Test-Path "$dir\inkora.exe"); $i++) { Start-Sleep 1 }
           if (Test-Path "$dir\inkora.exe") { throw "La desinstalación dejó inkora.exe" }
+          if (Test-Path "$dir\fuentes") { throw "La desinstalación dejó las tipografías" }
           if (Test-Path 'HKLM:\Software\Classes\Inkora.Documento') { throw "La desinstalación dejó la asociación" }
           if (Test-Path $menu) { throw "La desinstalación dejó el acceso del menú Inicio" }
           "Instalar y desinstalar: correcto"

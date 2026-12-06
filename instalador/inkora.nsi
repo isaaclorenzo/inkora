@@ -96,6 +96,13 @@ Section "${NOMBRE} (obligatorio)" SecPrograma
   File "/oname=inkora_documento.ico" "..\assets\inkora_documento.ico"
   File "/oname=LICENCIA-iconos-phosphor.txt" "..\assets\LICENCIA-iconos-phosphor.txt"
 
+  ; Tipografías libres (OFL / Apache) para la herramienta de texto, cada una
+  ; con su licencia. Una actualización sustituye la carpeta entera.
+  RMDir /r "$INSTDIR\fuentes"
+  SetOutPath "$INSTDIR\fuentes"
+  File /r "..\assets\fuentes\*.*"
+  SetOutPath "$INSTDIR"
+
   WriteUninstaller "$INSTDIR\desinstalar.exe"
   WriteRegStr HKLM "${CLAVE_APP}" "Carpeta" "$INSTDIR"
   WriteRegStr HKLM "${CLAVE_APP}" "Version" "${VERSION}"
@@ -195,6 +202,7 @@ Section "Uninstall"
   Delete "$INSTDIR\inkora_documento.ico"
   Delete "$INSTDIR\LICENCIA-iconos-phosphor.txt"
   Delete "$INSTDIR\desinstalar.exe"
+  RMDir /r "$INSTDIR\fuentes"
   RMDir "$INSTDIR"
 
   Delete "$SMPROGRAMS\${NOMBRE}.lnk"

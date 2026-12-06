@@ -96,6 +96,52 @@ Para usarlo sin instalar, basta con `inkora.exe` (artefacto **inkora**).
   una imagen con `Alt`. Se ven en su propia ventana y el cuentagotas toma
   colores de ellas.
 
+**Página de inicio**
+- Al abrir Inkora aparece una página con tus trabajos, como en Photoshop:
+  el último en grande (*Continuar*) y debajo todos los demás con su miniatura,
+  tamaño, capas y fecha. Vista de cuadrícula o lista, búsqueda y orden por
+  fecha o nombre.
+- Reúne los archivos recientes y los `.ink` de sus carpetas, de la carpeta
+  de trabajo y de `Documentos\Inkora` (la carpeta que propone *Guardar*).
+- Botones para empezar rápido (A4, manga B4 con guías, webtoon, redes y
+  pantalla), menú con *Abrir*, *Mostrar en la carpeta* y *Quitar de la lista*.
+- Se vuelve a ella con el botón de la casa o *Archivo → Inicio*; `Esc` regresa
+  al lienzo. Se puede desactivar al arrancar.
+
+**Texto y tipografías** (`T`)
+- Clic para escribir en una línea; arrastrar para escribir dentro de una caja
+  con ajuste de líneas. Cada texto es una capa editable: vuelve a hacer clic
+  para cambiarlo y arrástralo por fuera para moverlo. `Esc` o `Ctrl+Intro`
+  lo confirman.
+- Fuente, tamaño, negrita, cursiva, alineación, interlineado, espaciado,
+  color y **contorno** (para onomatopeyas). **Escritura vertical** de manga, en
+  columnas de derecha a izquierda, con la puntuación japonesa girada.
+- Japonés, coreano y chino con entrada de texto del sistema (IME).
+- **274 familias incluidas** en 12 categorías: cómic y bocadillos (Comic
+  Neue, Bangers, Luckiest Guy…), onomatopeyas y efectos, japonesas para manga
+  (Dela Gothic One, Reggae One, Hachi Maru Pop…), coreanas para webtoon (Black
+  Han Sans, Do Hyeon…), manuscritas, caligrafía, sin serifa, con serifa,
+  rótulos, retro y píxel, monoespaciadas y de fantasía y época.
+- Se usan también las fuentes instaladas en Windows.
+- Pestaña **Google Fonts** en el selector: busca entre las más de 1900
+  familias del catálogo y las descarga con un clic.
+- **Fuentes propias** (de DaFont, 1001 Fonts, etc.): arrastra el `.ttf` u
+  `.otf` sobre la ventana o usa *Archivo → Importar fuente…*. Quedan en la
+  carpeta de fuentes propias. Revisa la licencia de cada fuente antes de
+  usarla en un trabajo comercial: en esas páginas muchas son solo para uso
+  personal.
+- Pintar sobre una capa de texto la convierte en imagen (con su propio paso
+  en el historial, para poder deshacerlo).
+
+**Recortar** (`C`)
+- Marco con asas en bordes y esquinas. Arrastra por dentro para moverlo, por
+  fuera para **girar y enderezar** (`Mayús`: de 15° en 15°) o más lejos para
+  trazar un marco nuevo. Puede salirse del lienzo para ampliarlo.
+- Proporciones: libre, original, 1:1, 4:5, 2:3, 3:4, 9:16, 16:9, A (1:√2),
+  manga B4/B5, cómic americano y webtoon, con botón para girarlas.
+- Guías: regla de tercios, cuadrícula y diagonales. `Intro` aplica y `Esc`
+  restablece. Capas, textos, guías, trazados y mesas siguen al recorte.
+
 **Documentos**
 - Nuevo documento al estilo de Clip Studio: tamaños por uso (ilustración,
   cómic, pantalla y redes), unidades en px, mm, cm o pulgadas, resolución,
@@ -110,7 +156,7 @@ Para usarlo sin instalar, basta con `inkora.exe` (artefacto **inkora**).
 - Tema oscuro, medio o claro, en grises neutros que no alteran la percepción
   del color. Escala de la interfaz, fondo del área de trabajo y cursor
   configurables.
-- Más de 110 comandos con atajos al estilo de Photoshop, todos editables en
+- Más de 120 comandos con atajos al estilo de Photoshop, todos editables en
   *Edición → Atajos de teclado* (`Ctrl+Mayús+Alt+K`).
 
 ## Atajos principales
@@ -121,6 +167,7 @@ Para usarlo sin instalar, basta con `inkora.exe` (artefacto **inkora**).
 | `M` / `L` / `W` / `V` | Selección (repite: elipse) / Lazo (repite: poligonal) / Varita / Mover |
 | `I` (o `Alt` mantenido) | Cuentagotas |
 | `P` / `Mayús+V` | Pluma / Mesa de trabajo |
+| `T` / `C` | Texto / Recortar (`Intro` aplica, `Esc` restablece) |
 | `Ctrl+Intro` | Trazado a selección (con la Pluma) |
 | `Ctrl+Alt+T` / `Ctrl+;` / `F7` | Trama / Mostrar guías de página / Panel Manga y cómic |
 | `H` / `Z` / `R` | Mano / Lupa / Girar vista |
@@ -146,7 +193,9 @@ Para usarlo sin instalar, basta con `inkora.exe` (artefacto **inkora**).
 
 ## Archivos de la aplicación
 
-- Ajustes, atajos, tamaños propios y pinceles propios: `%APPDATA%\Inkora\`
+- Ajustes, atajos, tamaños propios, pinceles y fuentes propias: `%APPDATA%\Inkora\`
+- Carpeta de trabajos que propone *Guardar*: `Documentos\Inkora\`
+- Tipografías incluidas: carpeta `fuentes` junto a `inkora.exe`
 - Registro y autoguardado: `%LOCALAPPDATA%\Inkora\`
 
 ## Compilar
@@ -175,8 +224,10 @@ crates/
   inkora-input/   lápiz de Windows (WM_POINTER)
   inkora-render/  lienzo en la GPU (wgpu, DirectX 12)
   inkora-io/      archivos .ink, PNG/JPG, importadores de pinceles y recuperación
+  inkora-text/    maquetación y dibujo de texto (cosmic-text) y catálogo de Google Fonts
   inkora-app/     el programa: ventana, interfaz, comandos y herramientas
 instalador/       script NSIS e imágenes del asistente
+assets/fuentes/   tipografías libres incluidas, cada una con su licencia
 herramientas/     scripts que generan iconos e imágenes
 ```
 
@@ -184,6 +235,10 @@ herramientas/     scripts que generan iconos e imágenes
 
 - Iconos: [Phosphor Icons](https://phosphoricons.com) (licencia MIT, ver
   `assets/LICENCIA-iconos-phosphor.txt`).
+- Tipografías: [Google Fonts](https://fonts.google.com), todas con licencia
+  libre (SIL Open Font License o Apache 2.0) que permite incluirlas en el
+  programa; el texto de cada licencia está en su carpeta de `assets/fuentes`.
+  Gracias a sus autoras y autores.
 - Formatos de pinceles documentados por GIMP
   ([GBR](https://developer.gimp.org/core/standards/gbr),
   [Kaitai](https://formats.kaitai.io/gimp_brush)) y por los proyectos

@@ -249,7 +249,7 @@ fn operacion(
 ) -> &'static str {
     let (w, h) = (l.doc.width as i32, l.doc.height as i32);
     let n = l.doc.layers.len();
-    match az.hasta(39) {
+    match az.hasta(43) {
         0..=3 => {
             trazo(l, az, pinceles, curva);
             "trazo"
@@ -482,11 +482,115 @@ fn operacion(
             );
             "pegar"
         }
+        38 => {
+            texto_nuevo(l, az, w, h);
+            "texto"
+        }
+        39 => {
+            // Editar un texto: borrar, escribir, cambiar estilo o cancelar.
+            let mut textos: Vec<usize> = (0..n)
+                .filter(|&i| l.doc.layers[i].texto.is_some())
+                .collect();
+            if textos.is_empty() {
+                // Si no hay, se crea uno (los trazos y giros los rasterizan).
+                texto_nuevo(l, az, w, h);
+                textos = (0..l.doc.layers.len())
+                    .filter(|&i| l.doc.layers[i].texto.is_some())
+                    .collect();
+            }
+            if textos.is_empty() {
+                return "editar texto (no hay)";
+            }
+            let i = textos[az.hasta(textos.len())];
+            if l.editar_texto(Some(i), Default::default())
+                && let Some(e) = l.texto.as_mut()
+            {
+                match az.hasta(4) {
+                    0 => e.seleccionar_todo(),
+                    1 => e.borrar(true, az.hasta(2) == 0),
+                    2 => e.texto.tam = 6.0 + az.f() * 40.0,
+                    _ => e.texto.negrita = !e.texto.negrita,
+                }
+                e.insertar(["!", "", "ゴゴゴ", "a b"][az.hasta(4)]);
+                l.actualizar_texto();
+                if az.hasta(5) == 0 {
+                    l.cancelar_texto();
+                } else {
+                    l.confirmar_texto();
+                }
+            }
+            "editar texto"
+        }
+        40 => {
+            let textos: Vec<usize> = (0..n)
+                .filter(|&i| l.doc.layers[i].texto.is_some())
+                .collect();
+            if let Some(&i) = textos.first() {
+                l.rasterizar_texto(i);
+            }
+            "rasterizar texto"
+        }
+        41 => {
+            // Herramienta Recortar: marco al azar, a veces girado o más
+            // grande que el lienzo.
+            let mut r = crate::recorte_ui::Recorte::de_rect(
+                az.f() as f64 * w as f64 - 20.0,
+                az.f() as f64 * h as f64 - 20.0,
+                az.f() as f64 * w as f64 + 30.0,
+                az.f() as f64 * h as f64 + 30.0,
+            );
+            r.w = r.w.clamp(4.0, 300.0);
+            r.h = r.h.clamp(4.0, 300.0);
+            if az.hasta(3) == 0 {
+                r.ang = (az.f() as f64 - 0.5) * 1.5;
+            }
+            l.recortar(r.matriz(), r.tamano(), r.ang != 0.0);
+            "herramienta recortar"
+        }
         _ => {
             l.rehacer();
             "rehacer"
         }
     }
+}
+
+/// Texto nuevo al azar (horizontal o vertical, a veces en caja).
+fn texto_nuevo(l: &mut Lienzo, az: &mut Azar, w: i32, h: i32) {
+    {
+        let mut t = inkora_core::Texto {
+            x: az.f() * w as f32,
+            y: az.f() * h as f32,
+            tam: 8.0 + az.f() * 30.0,
+            vertical: az.hasta(3) == 0,
+            contorno: if az.hasta(2) == 0 { az.f() * 4.0 } else { 0.0 },
+            ..Default::default()
+        };
+        if az.hasta(2) == 0 {
+            t.caja = Some(10.0 + az.f() * 80.0);
+        }
+        if l.editar_texto(None, t) {
+            if let Some(e) = l.texto.as_mut() {
+                e.insertar(["¡Pum!", "ドン", "Hola\nmundo", "ok"][az.hasta(4)]);
+            }
+            l.actualizar_texto();
+            l.confirmar_texto();
+        }
+    }
+}
+
+/// Las fuentes del texto (una vez para todas las pruebas).
+fn cargar_fuentes() {
+    static UNA: std::sync::Once = std::sync::Once::new();
+    UNA.call_once(|| {
+        let incluidas =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/fuentes");
+        let propias = std::env::temp_dir().join("inkora-pruebas-fuentes-app");
+        crate::lienzo::poner_fuentes(inkora_text::Fuentes::cargar(
+            Some(&incluidas),
+            &propias,
+            false,
+        ));
+    });
 }
 
 /// Guarda (incremental si ya se guardó en esa ruta) y comprueba que al
@@ -512,6 +616,7 @@ fn guardar_y_abrir(l: &mut Lienzo, ruta: &std::path::Path, contexto: &str) {
 }
 
 fn sesion(semilla: u64, pasos: usize) {
+    cargar_fuentes();
     let mut l = Lienzo::nuevo(160, 120, Color::WHITE, 300.0);
     let carpeta =
         std::env::temp_dir().join(format!("inkora-prueba-{}-{semilla}", std::process::id()));
