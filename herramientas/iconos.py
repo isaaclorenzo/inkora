@@ -31,6 +31,7 @@ paperclip link link-break sort-ascending funnel graph wave-sine paint-brush-hous
 cursor-click arrows-in arrows-out mask-happy circle-notch hourglass app-window sidebar
 sidebar-simple layout textbox tag bookmark-simple pencil-ruler plus-circle minus-circle
 arrow-bend-down-right rows columns aperture flask snowflake fire drop-half-bottom sun-dim
+arrow-left arrow-right arrow-up-left arrow-up-right arrow-down-left arrow-down-right
 """.split()
 
 def main():

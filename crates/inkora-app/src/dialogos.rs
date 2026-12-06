@@ -936,11 +936,26 @@ impl Activa {
                         for y in 0..3u8 {
                             for x in 0..3u8 {
                                 let sel = d.ancla == (x, y);
-                                let flecha = if sel { ic::CIRCLE } else { "" };
+                                // Como en Photoshop: flechas hacia donde crece el lienzo.
+                                let dx = x as i8 - d.ancla.0 as i8;
+                                let dy = y as i8 - d.ancla.1 as i8;
+                                let flecha = match (dx, dy) {
+                                    (0, 0) => ic::CIRCLE,
+                                    (-1, -1) => ic::ARROW_UP_LEFT,
+                                    (0, -1) => ic::ARROW_UP,
+                                    (1, -1) => ic::ARROW_UP_RIGHT,
+                                    (-1, 0) => ic::ARROW_LEFT,
+                                    (1, 0) => ic::ARROW_RIGHT,
+                                    (-1, 1) => ic::ARROW_DOWN_LEFT,
+                                    (0, 1) => ic::ARROW_DOWN,
+                                    (1, 1) => ic::ARROW_DOWN_RIGHT,
+                                    _ => "",
+                                };
                                 if ui
                                     .add(
-                                        egui::Button::selectable(sel, flecha)
-                                            .min_size(egui::vec2(24.0, 24.0)),
+                                        egui::Button::new(flecha)
+                                            .selected(sel)
+                                            .min_size(egui::vec2(26.0, 26.0)),
                                     )
                                     .clicked()
                                 {

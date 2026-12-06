@@ -1262,6 +1262,10 @@ impl Activa {
                             egui::DragAndDrop::clear_payload(ui.ctx());
                         }
                     }
+                    // Clic derecho: la capa queda activa, como en Photoshop.
+                    if resp.secondary_clicked() {
+                        activar = Some(i);
+                    }
                     resp.context_menu(|ui| {
                         for c in [
                             Comando::CapaDuplicar,
