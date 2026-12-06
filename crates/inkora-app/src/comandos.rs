@@ -111,7 +111,7 @@ pub fn nombre_tecla(k: Key) -> String {
         Key::ArrowRight => "Derecha".into(),
         Key::ArrowUp => "Arriba".into(),
         Key::ArrowDown => "Abajo".into(),
-        otra => otra.name().to_string(),
+        otra => otra.symbol_or_name().to_string(),
     }
 }
 

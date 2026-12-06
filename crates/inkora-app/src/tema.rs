@@ -54,12 +54,13 @@ pub fn aplicar(ctx: &egui::Context, p: &Preferencias) {
     v.window_corner_radius = CornerRadius::same(8);
     v.menu_corner_radius = CornerRadius::same(6);
     v.selection.bg_fill = ACENTO.gamma_multiply(if claro { 0.45 } else { 0.55 });
+    // El texto de lo seleccionado va sobre el acento: necesita contraste.
     v.selection.stroke = Stroke::new(
         1.0,
         if claro {
-            Color32::from_rgb(40, 60, 200)
+            Color32::from_rgb(20, 30, 110)
         } else {
-            ACENTO
+            Color32::WHITE
         },
     );
     v.hyperlink_color = ACENTO;

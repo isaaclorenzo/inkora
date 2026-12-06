@@ -73,6 +73,7 @@ impl Activa {
             self.barra_opciones(ui);
             self.barra_estado(ui);
             self.barra_herramientas(ui);
+            self.panel_izquierdo(ui);
             self.panel_derecho(ui);
         }
         egui::CentralPanel::default()
@@ -104,8 +105,8 @@ impl Activa {
 
     /// Entrada con casilla (opciones que se activan y desactivan).
     fn item_casilla(&mut self, ui: &mut egui::Ui, c: Comando, marcado: bool) {
-        let marca = if marcado { ic::CHECK } else { " " };
-        let b = egui::Button::new(format!("{marca}  {}", c.nombre()))
+        let icono = if marcado { ic::CHECK } else { c.icono() };
+        let b = egui::Button::selectable(marcado, format!("{icono}  {}", c.nombre()))
             .shortcut_text(self.atajos.texto(c));
         if ui.add_enabled(self.habilitado(c), b).clicked() {
             self.ejecutar(c);
@@ -480,6 +481,8 @@ impl Activa {
         );
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
+            ui.spacing_mut().button_padding = egui::vec2(3.0, 1.0);
+            ui.add_space(3.0);
             if ui
                 .small_button(ic::ARROWS_LEFT_RIGHT)
                 .on_hover_text(format!(
@@ -507,8 +510,9 @@ impl Activa {
 
     fn barra_opciones(&mut self, ui: &mut egui::Ui) {
         egui::Panel::top("opciones").show(ui, |ui| {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.set_min_height(30.0);
+                ui.spacing_mut().slider_width = 84.0;
                 let h = self.herramientas.activa;
                 ui.label(RichText::new(h.icono(&self.herramientas)).size(18.0).color(tema::ACENTO));
                 ui.label(RichText::new(h.nombre()).strong());
@@ -562,8 +566,8 @@ impl Activa {
                         }
                         ui.separator();
                         let c = &mut self.herramientas.colores_degradado;
-                        ui.selectable_value(c, ColoresDegradado::PrincipalSecundario, "Principal → secundario");
-                        ui.selectable_value(c, ColoresDegradado::PrincipalTransparente, "Principal → transparente");
+                        ui.selectable_value(c, ColoresDegradado::PrincipalSecundario, "Principal a secundario");
+                        ui.selectable_value(c, ColoresDegradado::PrincipalTransparente, "Principal a transparente");
                         ui.weak("Mayús: ángulos de 45°");
                     }
                     Herramienta::Mover => {
@@ -720,9 +724,9 @@ impl Activa {
             &mut a.size_pressure,
             format!("{} {}", ic::PEN_NIB, t::P_PRESION_TAMANO),
         )
-        .on_hover_text("Presión → tamaño");
+        .on_hover_text("La presión cambia el tamaño");
         ui.toggle_value(&mut a.opacity_pressure, t::P_PRESION_OPACIDAD)
-            .on_hover_text("Presión → opacidad");
+            .on_hover_text("La presión cambia la opacidad");
         if modificado
             && ui
                 .button(ic::ARROW_COUNTER_CLOCKWISE)

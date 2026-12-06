@@ -1728,24 +1728,55 @@ impl Lienzo {
         let mut out = vec![0u8; tw * th * 4];
         let l = &self.doc.layers[i];
         let mut cache: rustc_hash::FxHashMap<TileCoord, Option<Tile>> = Default::default();
+        // Varias muestras por píxel de la miniatura: las líneas finas no
+        // desaparecen al reducir (se refuerza el alfa con el máximo).
+        let n = ((1.0 / esc).ceil() as usize).clamp(1, 4);
+        let mut leer = |dx: i32, dy: i32| -> [u8; 4] {
+            if dx < 0 || dy < 0 || dx >= self.doc.width as i32 || dy >= self.doc.height as i32 {
+                return [0; 4];
+            }
+            let c = TileCoord::of_pixel(dx, dy);
+            let (ox, oy) = c.origin();
+            if l.is_group() {
+                let t = cache
+                    .entry(c)
+                    .or_insert_with(|| compose_layer_tile(&self.doc, i, c));
+                t.as_ref().map_or([0; 4], |t| t.get(dx - ox, dy - oy))
+            } else {
+                l.grid().get(c).map_or([0; 4], |t| t.get(dx - ox, dy - oy))
+            }
+        };
         for y in 0..th {
             for x in 0..tw {
-                let dx = ((x as f64 + 0.5) / esc) as i32;
-                let dy = ((y as f64 + 0.5) / esc) as i32;
-                let c = TileCoord::of_pixel(dx, dy);
-                let (ox, oy) = c.origin();
-                let p = if l.is_group() {
-                    let t = cache
-                        .entry(c)
-                        .or_insert_with(|| compose_layer_tile(&self.doc, i, c));
-                    t.as_ref().map_or([0; 4], |t| t.get(dx - ox, dy - oy))
-                } else {
-                    l.grid().get(c).map_or([0; 4], |t| t.get(dx - ox, dy - oy))
-                };
-                if p[3] > 0 {
-                    let o = (y * tw + x) * 4;
-                    out[o..o + 4].copy_from_slice(&recto(p));
+                let mut suma = [0u32; 4];
+                let mut max = 0u8;
+                for sy in 0..n {
+                    for sx in 0..n {
+                        let dx = ((x as f64 + (sx as f64 + 0.5) / n as f64) / esc) as i32;
+                        let dy = ((y as f64 + (sy as f64 + 0.5) / n as f64) / esc) as i32;
+                        let p = leer(dx, dy);
+                        for k in 0..4 {
+                            suma[k] += p[k] as u32;
+                        }
+                        max = max.max(p[3]);
+                    }
                 }
+                if max == 0 {
+                    continue;
+                }
+                let m = (n * n) as u32;
+                let media = suma.map(|v| v / m);
+                // Color medio (premultiplicado) con el alfa reforzado.
+                let a = (media[3]).max(max as u32 * 3 / 4).min(255);
+                let k = a as f32 / media[3].max(1) as f32;
+                let p = [
+                    (media[0] as f32 * k).min(a as f32) as u8,
+                    (media[1] as f32 * k).min(a as f32) as u8,
+                    (media[2] as f32 * k).min(a as f32) as u8,
+                    a as u8,
+                ];
+                let o = (y * tw + x) * 4;
+                out[o..o + 4].copy_from_slice(&recto(p));
             }
         }
         (tw, th, out)

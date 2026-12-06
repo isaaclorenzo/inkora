@@ -383,9 +383,9 @@ fn controles_filtro(ui: &mut egui::Ui, f: &mut Filtro) -> bool {
                     magenta_verde,
                     amarillo_azul,
                 } => {
-                    c |= centesimas(ui, "Cian ↔ Rojo", cian_rojo);
-                    c |= centesimas(ui, "Magenta ↔ Verde", magenta_verde);
-                    c |= centesimas(ui, "Amarillo ↔ Azul", amarillo_azul);
+                    c |= centesimas(ui, "Cian · Rojo", cian_rojo);
+                    c |= centesimas(ui, "Magenta · Verde", magenta_verde);
+                    c |= centesimas(ui, "Amarillo · Azul", amarillo_azul);
                 }
                 Ajuste::BrilloContraste { brillo, contraste } => {
                     c |= centesimas(ui, "Brillo", brillo);
@@ -463,15 +463,19 @@ fn aceptar_cancelar(ui: &mut egui::Ui, texto_ok: &str) -> (bool, bool) {
     let mut ok = false;
     let mut cancelar = false;
     ui.add_space(6.0);
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        cancelar = ui.button(t::B_CANCELAR).clicked();
-        ok = ui
-            .add(
-                egui::Button::new(RichText::new(texto_ok).strong())
-                    .fill(tema::ACENTO.gamma_multiply(0.6)),
-            )
-            .clicked();
-    });
+    ui.allocate_ui_with_layout(
+        egui::vec2(ui.available_width(), 26.0),
+        egui::Layout::right_to_left(egui::Align::Center),
+        |ui| {
+            cancelar = ui.button(t::B_CANCELAR).clicked();
+            ok = ui
+                .add(
+                    egui::Button::new(RichText::new(texto_ok).strong())
+                        .fill(tema::ACENTO.gamma_multiply(0.6)),
+                )
+                .clicked();
+        },
+    );
     let (intro, esc) = ui.input(|i| {
         (
             i.key_pressed(egui::Key::Enter),
@@ -531,6 +535,8 @@ impl Activa {
         let mut seguir = true;
         let mut crear = false;
         centrar(ctx, ventana(t::N_TITULO)).show(ctx, |ui| {
+            ui.allocate_ui(egui::vec2(760.0, 400.0), |ui| {
+            ui.set_max_height(400.0);
             ui.horizontal_top(|ui| {
                 // Columna izquierda: uso de la obra.
                 ui.vertical(|ui| {
@@ -726,6 +732,7 @@ impl Activa {
                         }
                     });
                 });
+            });
             });
             ui.separator();
             if self.lienzo.modificado {

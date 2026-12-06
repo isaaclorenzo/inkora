@@ -9,7 +9,7 @@ pub const NOMBRE_APP: &str = "Inkora";
 pub const DEP_TITULO: &str = "Depuración";
 pub const DEP_RENDIMIENTO: &str = "Rendimiento";
 pub const DEP_FOTOGRAMA: &str = "Fotograma";
-pub const DEP_LATENCIA: &str = "Latencia entrada → presentación";
+pub const DEP_LATENCIA: &str = "Latencia (entrada a pantalla)";
 pub const DEP_LATENCIA_MEDIA: &str = "media";
 pub const DEP_LATENCIA_MAX: &str = "máx. (1 s)";
 pub const DEP_ARRANQUE: &str = "Arranque hasta el primer fotograma";
@@ -51,7 +51,7 @@ pub const P_FLUJO: &str = "Flujo";
 pub const P_DUREZA: &str = "Dureza";
 pub const P_ESPACIADO: &str = "Espaciado";
 pub const P_SUAVIZADO: &str = "Suavizado";
-pub const P_PRESION: &str = "Presión →";
+pub const P_PRESION: &str = "Con presión";
 pub const P_PRESION_TAMANO: &str = "tamaño";
 pub const P_PRESION_OPACIDAD: &str = "opacidad";
 pub const P_PRESION_FLUJO: &str = "flujo";
@@ -256,7 +256,7 @@ pub const AV_EXPORTANDO: &str = "Exportando…";
 pub const AV_NADA_QUE_COPIAR: &str = "No hay nada que copiar.";
 pub const AV_PINCEL_GUARDADO: &str = "Pincel guardado.";
 pub const CREDITOS: &str = "Iconos: Phosphor Icons (licencia MIT).\n\
-Pinceles y texturas generados por Inkora; importa los tuyos desde Archivo → Importar pinceles.";
+Pinceles y texturas generados por Inkora; importa los tuyos con Archivo, Importar pinceles.";
 
 /// Gestos del ratón y del lápiz (no se pueden cambiar).
 pub const GESTOS: &[(&str, &str)] = &[

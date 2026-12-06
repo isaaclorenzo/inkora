@@ -260,7 +260,12 @@ impl ApplicationHandler for App {
                     ElementState::Pressed if a.captura == Captura::Ninguna && a.en_lienzo(pos) => {
                         PenSample::mouse(x, y, PenPhase::Down)
                     }
-                    ElementState::Released if a.captura == Captura::Lienzo => {
+                    // Un clic rápido llega con la pulsación aún sin procesar
+                    // (la captura se decide al dibujar): también hay que soltar.
+                    ElementState::Released
+                        if a.captura == Captura::Lienzo
+                            || a.muestras.iter().any(|m| m.phase == PenPhase::Down) =>
+                    {
                         PenSample::mouse(x, y, PenPhase::Up)
                     }
                     _ => return,

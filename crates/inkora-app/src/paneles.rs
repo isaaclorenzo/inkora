@@ -53,6 +53,24 @@ fn huella(a: &BrushSettings) -> u64 {
 }
 
 impl Activa {
+    /// Columna izquierda (como en Clip Studio): color arriba y pinceles debajo.
+    pub(crate) fn panel_izquierdo(&mut self, ui: &mut egui::Ui) {
+        egui::Panel::left("pinceles")
+            .resizable(true)
+            .default_size(250.0)
+            .size_range(210.0..=420.0)
+            .show(ui, |ui| {
+                ui.add_space(4.0);
+                titulo(ui, ic::PALETTE, t::PANEL_COLOR);
+                self.panel_color(ui);
+                ui.add_space(4.0);
+                ui.separator();
+                titulo(ui, ic::PAINT_BRUSH, "Pinceles");
+                self.panel_pinceles(ui);
+            });
+    }
+
+    /// Columna derecha: capas e historial.
     pub(crate) fn panel_derecho(&mut self, ui: &mut egui::Ui) {
         let ancho = self.prefs.ancho_panel;
         let r = egui::Panel::right("paneles")
@@ -60,31 +78,18 @@ impl Activa {
             .default_size(ancho)
             .size_range(220.0..=600.0)
             .show(ui, |ui| {
-                egui::ScrollArea::vertical()
-                    .auto_shrink([false, false])
+                egui::Panel::bottom("historial")
+                    .resizable(true)
+                    .default_size(150.0)
+                    .size_range(60.0..=500.0)
                     .show(ui, |ui| {
-                        egui::CollapsingHeader::new(
-                            RichText::new(format!("{}  {}", ic::PALETTE, t::PANEL_COLOR)).strong(),
-                        )
-                        .default_open(true)
-                        .show(ui, |ui| self.panel_color(ui));
-                        egui::CollapsingHeader::new(
-                            RichText::new(format!("{}  Pinceles", ic::PAINT_BRUSH)).strong(),
-                        )
-                        .default_open(true)
-                        .show(ui, |ui| self.panel_pinceles(ui));
-                        egui::CollapsingHeader::new(
-                            RichText::new(format!("{}  {}", ic::STACK, t::PANEL_CAPAS)).strong(),
-                        )
-                        .default_open(true)
-                        .show(ui, |ui| self.panel_capas(ui));
-                        egui::CollapsingHeader::new(
-                            RichText::new(format!("{}  {}", ic::HOURGLASS, t::PANEL_HISTORIAL))
-                                .strong(),
-                        )
-                        .default_open(false)
-                        .show(ui, |ui| self.panel_historial(ui));
+                        ui.add_space(4.0);
+                        titulo(ui, ic::HOURGLASS, t::PANEL_HISTORIAL);
+                        self.panel_historial(ui);
                     });
+                ui.add_space(4.0);
+                titulo(ui, ic::STACK, t::PANEL_CAPAS);
+                self.panel_capas(ui);
             });
         self.prefs.ancho_panel = r.response.rect.width().round();
     }
@@ -361,8 +366,8 @@ impl Activa {
         let mut restablecer = None;
         egui::ScrollArea::vertical()
             .id_salt("lista_pinceles")
-            .max_height(260.0)
-            .auto_shrink([false, true])
+            .max_height(ui.available_height().max(120.0))
+            .auto_shrink([false, false])
             .show_rows(ui, fila, ids.len(), |ui, rango| {
                 for (id, nombre, usuario) in &ids[rango] {
                     let sel = *id == activo_p && self.herramientas.activa != Herramienta::Borrador
@@ -405,7 +410,11 @@ impl Activa {
                         egui::Align2::LEFT_CENTER,
                         texto,
                         egui::FontId::proportional(12.5),
-                        ui.visuals().text_color(),
+                        if sel {
+                            ui.visuals().strong_text_color()
+                        } else {
+                            ui.visuals().text_color()
+                        },
                     );
                     if *usuario {
                         p.text(
@@ -583,6 +592,7 @@ impl Activa {
             .open(&mut abierto)
             .default_pos(ctx.content_rect().right_top() + egui::vec2(-640.0, 80.0))
             .default_size([340.0, 560.0])
+            .max_height(ctx.content_rect().height() - 120.0)
             .resizable(true)
             .show(ctx, |ui| {
                 if let Some(t) = tex {
@@ -707,7 +717,7 @@ impl Activa {
                             });
                         });
                         seccion(ui, "Presión y velocidad", true, |ui| {
-                            fila(ui, "Presión →", |ui| {
+                            fila(ui, "Con presión", |ui| {
                                 ui.toggle_value(&mut a.size_pressure, "tamaño");
                                 ui.toggle_value(&mut a.opacity_pressure, "opacidad");
                                 ui.toggle_value(&mut a.flow_pressure, "flujo");
@@ -718,7 +728,7 @@ impl Activa {
                                     porcentaje(ui, &mut a.min_size);
                                 });
                             }
-                            fila(ui, "Velocidad → grosor", |ui| {
+                            fila(ui, "Grosor según velocidad", |ui| {
                                 let mut v = a.velocidad_tamano * 100.0;
                                 if ui
                                     .add(egui::Slider::new(&mut v, -100.0..=100.0).max_decimals(0))
@@ -978,245 +988,296 @@ impl Activa {
         let mut soltar: Option<(usize, usize, Soltar)> = None;
         let mut renombrar_fin = None;
         let mut menu: Option<(usize, Comando)> = None;
-        let ancho = ui.available_width();
-        for i in (0..n).rev() {
-            if self.lienzo.doc.hidden_in_panel(i) {
-                continue;
-            }
-            let tex = self.miniatura(ui.ctx(), i);
-            let doc = &self.lienzo.doc;
-            let l = &doc.layers[i];
-            let prof = doc.depth(i) as f32;
-            let activa = i == doc.active;
-            let fila_h = MINIATURA + 8.0;
-            let (r, resp) =
-                ui.allocate_exact_size(egui::vec2(ancho, fila_h), Sense::click_and_drag());
-            let p = ui.painter_at(r);
-            let vis = ui.visuals();
-            if activa {
-                p.rect_filled(r, 4.0, vis.selection.bg_fill);
-            } else if resp.hovered() {
-                p.rect_filled(r, 4.0, vis.widgets.hovered.weak_bg_fill);
-            }
-            if l.label > 0 {
-                let e = egui::Rect::from_min_size(r.min, egui::vec2(4.0, r.height()));
-                p.rect_filled(e, 2.0, ETIQUETAS[l.label as usize % ETIQUETAS.len()]);
-            }
-            let mut x = r.min.x + 6.0;
-            // Ojo.
-            let ojo = egui::Rect::from_min_size(
-                egui::pos2(x, r.center().y - 11.0),
-                egui::vec2(22.0, 22.0),
-            );
-            let ojo_r = ui.interact(ojo, ui.scope_id().with(("ojo", l.id.0)), Sense::click());
-            p.text(
-                ojo.center(),
-                egui::Align2::CENTER_CENTER,
-                if l.visible { ic::EYE } else { ic::EYE_SLASH },
-                egui::FontId::proportional(15.0),
-                if l.visible {
-                    vis.text_color()
-                } else {
-                    tema::tenue(ui)
-                },
-            );
-            if ojo_r.clicked() {
-                visibilidad = Some((i, !l.visible));
-            }
-            x += 26.0 + prof * 14.0;
-            if l.clip {
-                p.text(
-                    egui::pos2(x + 2.0, r.center().y),
-                    egui::Align2::LEFT_CENTER,
-                    ic::ARROW_ELBOW_DOWN_RIGHT,
-                    egui::FontId::proportional(13.0),
-                    tema::ACENTO,
-                );
-                x += 16.0;
-            }
-            if let LayerKind::Group { abierta } = l.kind {
-                let caret = egui::Rect::from_min_size(
-                    egui::pos2(x, r.center().y - 10.0),
-                    egui::vec2(16.0, 20.0),
-                );
-                let cr = ui.interact(caret, ui.scope_id().with(("caret", l.id.0)), Sense::click());
-                p.text(
-                    caret.center(),
-                    egui::Align2::CENTER_CENTER,
-                    if abierta {
-                        ic::CARET_DOWN
-                    } else {
-                        ic::CARET_RIGHT
-                    },
-                    egui::FontId::proportional(13.0),
-                    vis.text_color(),
-                );
-                if cr.clicked() {
-                    plegar = Some(i);
-                }
-                x += 18.0;
-            }
-            // Miniatura sobre cuadros.
-            let mini = egui::Rect::from_min_size(
-                egui::pos2(x, r.min.y + 4.0),
-                egui::vec2(MINIATURA, MINIATURA),
-            );
-            let [tw, th] = tex.resolution();
-            let k = (MINIATURA / tw.max(th) as f32).min(MINIATURA);
-            let img = egui::Rect::from_center_size(
-                mini.center(),
-                egui::vec2(tw as f32 * k, th as f32 * k),
-            );
-            cuadricula(&p, img, 5.0);
-            p.image(
-                tex.id(),
-                img,
-                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                Color32::WHITE,
-            );
-            p.rect_stroke(
-                img,
-                0.0,
-                (1.0, Color32::from_gray(90)),
-                egui::StrokeKind::Outside,
-            );
-            if l.is_group() {
-                p.text(
-                    mini.right_bottom() + egui::vec2(-2.0, -2.0),
-                    egui::Align2::RIGHT_BOTTOM,
-                    ic::FOLDER,
-                    egui::FontId::proportional(14.0),
-                    tema::ACENTO,
-                );
-            }
-            x += MINIATURA + 8.0;
-            // Nombre y detalles.
-            let texto_r = egui::Rect::from_min_max(
-                egui::pos2(x, r.min.y + 2.0),
-                egui::pos2(r.max.x - 4.0, r.max.y - 2.0),
-            );
-            let renombrando = self.renombrando.as_ref().is_some_and(|(j, _)| *j == i);
-            if renombrando {
-                if let Some((_, nombre)) = self.renombrando.as_mut() {
-                    let mut hijo = ui.new_child(
-                        egui::UiBuilder::new().max_rect(texto_r.shrink2(egui::vec2(0.0, 8.0))),
-                    );
-                    let te =
-                        hijo.add(egui::TextEdit::singleline(nombre).desired_width(texto_r.width()));
-                    if !te.has_focus() && !te.lost_focus() {
-                        te.request_focus();
-                    }
-                    if te.lost_focus() {
-                        let ok = !hijo.input(|inp| inp.key_pressed(egui::Key::Escape));
-                        renombrar_fin = Some(ok);
-                    }
-                }
-            } else {
-                p.text(
-                    egui::pos2(texto_r.min.x, r.center().y - 7.0),
-                    egui::Align2::LEFT_CENTER,
-                    &l.name,
-                    egui::FontId::proportional(13.0),
-                    if doc.effectively_visible(i) {
-                        vis.strong_text_color()
-                    } else {
-                        tema::tenue(ui)
-                    },
-                );
-                let mut det = Vec::new();
-                if l.blend != BlendMode::Normal
-                    && !(l.is_group() && l.blend == BlendMode::PassThrough)
-                {
-                    det.push(l.blend.nombre().to_string());
-                }
-                if l.opacity < 0.999 {
-                    det.push(format!("{:.0} %", l.opacity * 100.0));
-                }
-                let mut iconos = String::new();
-                if l.locked {
-                    iconos.push_str(ic::LOCK);
-                }
-                if l.lock_alpha {
-                    iconos.push_str(ic::GRID_FOUR);
-                }
-                if l.reference {
-                    iconos.push_str(ic::PUSH_PIN);
-                }
-                if !iconos.is_empty() {
-                    det.push(iconos);
-                }
-                if !det.is_empty() {
-                    p.text(
-                        egui::pos2(texto_r.min.x, r.center().y + 9.0),
-                        egui::Align2::LEFT_CENTER,
-                        det.join(" · "),
-                        egui::FontId::proportional(11.0),
-                        tema::tenue(ui),
-                    );
-                }
-            }
-            if resp.clicked() && !ojo_r.hovered() {
-                activar = Some(i);
-            }
-            if resp.double_clicked() && !renombrando {
-                self.renombrando = Some((i, l.name.clone()));
-            }
-            // Arrastrar y soltar.
-            if resp.drag_started() {
-                egui::DragAndDrop::set_payload(ui.ctx(), i);
-            }
-            if let Some(desde) = egui::DragAndDrop::payload::<usize>(ui.ctx()).map(|p| *p)
-                && let Some(pos) = ui.ctx().pointer_hover_pos()
-                && r.contains(pos)
-                && desde != i
-            {
-                let f = (pos.y - r.min.y) / r.height();
-                let donde = if l.is_group() && (0.3..0.7).contains(&f) {
-                    Soltar::Dentro
-                } else if f < 0.5 {
-                    Soltar::Encima
-                } else {
-                    Soltar::Debajo
-                };
-                let c = tema::ACENTO;
-                match donde {
-                    Soltar::Dentro => {
-                        p.rect_stroke(r.shrink(1.0), 4.0, (2.0, c), egui::StrokeKind::Inside)
-                    }
-                    Soltar::Encima => p.line_segment([r.left_top(), r.right_top()], (3.0, c)),
-                    Soltar::Debajo => p.line_segment([r.left_bottom(), r.right_bottom()], (3.0, c)),
-                };
-                if ui.input(|inp| inp.pointer.any_released()) {
-                    soltar = Some((desde, i, donde));
-                    egui::DragAndDrop::clear_payload(ui.ctx());
-                }
-            }
-            resp.context_menu(|ui| {
+        egui::Panel::bottom("botones_capas").show(ui, |ui| {
+            ui.add_space(3.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
                 for c in [
+                    Comando::CapaNueva,
+                    Comando::CapaCarpeta,
                     Comando::CapaDuplicar,
                     Comando::CapaFusionarAbajo,
-                    Comando::CapaAgrupar,
-                    Comando::SelDeCapa,
+                    Comando::CapaSubir,
+                    Comando::CapaBajar,
                     Comando::CapaPropiedades,
                     Comando::CapaBorrar,
                 ] {
-                    if ui
-                        .button(format!("{}  {}", c.icono(), c.nombre()))
-                        .clicked()
+                    let r = ui.add_enabled(
+                        self.habilitado(c),
+                        egui::Button::new(RichText::new(c.icono()).size(15.0))
+                            .min_size(egui::vec2(28.0, 26.0)),
+                    );
+                    let atajo = self.atajos.texto(c);
+                    if r.on_hover_text(if atajo.is_empty() {
+                        c.nombre().to_string()
+                    } else {
+                        format!("{} ({atajo})", c.nombre())
+                    })
+                    .clicked()
                     {
-                        menu = Some((i, c));
-                        ui.close();
+                        self.ejecutar(c);
                     }
                 }
-                if ui
-                    .button(format!("{}  Cambiar nombre", ic::TEXT_T))
-                    .clicked()
-                {
-                    self.renombrando = Some((i, self.lienzo.doc.layers[i].name.clone()));
-                    ui.close();
+            });
+        });
+        egui::ScrollArea::vertical()
+            .id_salt("capas")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                let ancho = ui.available_width();
+                for i in (0..n).rev() {
+                    if self.lienzo.doc.hidden_in_panel(i) {
+                        continue;
+                    }
+                    let tex = self.miniatura(ui.ctx(), i);
+                    let doc = &self.lienzo.doc;
+                    let l = &doc.layers[i];
+                    let prof = doc.depth(i) as f32;
+                    let activa = i == doc.active;
+                    let fila_h = MINIATURA + 8.0;
+                    let (r, resp) =
+                        ui.allocate_exact_size(egui::vec2(ancho, fila_h), Sense::click_and_drag());
+                    let p = ui.painter_at(r);
+                    let vis = ui.visuals();
+                    if activa {
+                        p.rect_filled(r, 4.0, vis.selection.bg_fill);
+                    } else if resp.hovered() {
+                        p.rect_filled(r, 4.0, vis.widgets.hovered.weak_bg_fill);
+                    }
+                    if l.label > 0 {
+                        let e = egui::Rect::from_min_size(r.min, egui::vec2(4.0, r.height()));
+                        p.rect_filled(e, 2.0, ETIQUETAS[l.label as usize % ETIQUETAS.len()]);
+                    }
+                    let mut x = r.min.x + 6.0;
+                    // Ojo.
+                    let ojo = egui::Rect::from_min_size(
+                        egui::pos2(x, r.center().y - 11.0),
+                        egui::vec2(22.0, 22.0),
+                    );
+                    let ojo_r =
+                        ui.interact(ojo, ui.scope_id().with(("ojo", l.id.0)), Sense::click());
+                    p.text(
+                        ojo.center(),
+                        egui::Align2::CENTER_CENTER,
+                        if l.visible { ic::EYE } else { ic::EYE_SLASH },
+                        egui::FontId::proportional(15.0),
+                        if l.visible {
+                            vis.text_color()
+                        } else {
+                            tema::tenue(ui)
+                        },
+                    );
+                    if ojo_r.clicked() {
+                        visibilidad = Some((i, !l.visible));
+                    }
+                    x += 26.0 + prof * 14.0;
+                    if l.clip {
+                        p.text(
+                            egui::pos2(x + 2.0, r.center().y),
+                            egui::Align2::LEFT_CENTER,
+                            ic::ARROW_ELBOW_DOWN_RIGHT,
+                            egui::FontId::proportional(13.0),
+                            tema::ACENTO,
+                        );
+                        x += 16.0;
+                    }
+                    if let LayerKind::Group { abierta } = l.kind {
+                        let caret = egui::Rect::from_min_size(
+                            egui::pos2(x, r.center().y - 10.0),
+                            egui::vec2(16.0, 20.0),
+                        );
+                        let cr = ui.interact(
+                            caret,
+                            ui.scope_id().with(("caret", l.id.0)),
+                            Sense::click(),
+                        );
+                        p.text(
+                            caret.center(),
+                            egui::Align2::CENTER_CENTER,
+                            if abierta {
+                                ic::CARET_DOWN
+                            } else {
+                                ic::CARET_RIGHT
+                            },
+                            egui::FontId::proportional(13.0),
+                            vis.text_color(),
+                        );
+                        if cr.clicked() {
+                            plegar = Some(i);
+                        }
+                        x += 18.0;
+                    }
+                    // Miniatura sobre cuadros.
+                    let mini = egui::Rect::from_min_size(
+                        egui::pos2(x, r.min.y + 4.0),
+                        egui::vec2(MINIATURA, MINIATURA),
+                    );
+                    let [tw, th] = tex.resolution();
+                    let k = (MINIATURA / tw.max(th) as f32).min(MINIATURA);
+                    let img = egui::Rect::from_center_size(
+                        mini.center(),
+                        egui::vec2(tw as f32 * k, th as f32 * k),
+                    );
+                    cuadricula(&p, img, 5.0);
+                    p.image(
+                        tex.id(),
+                        img,
+                        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                        Color32::WHITE,
+                    );
+                    p.rect_stroke(
+                        img,
+                        0.0,
+                        (1.0, Color32::from_gray(90)),
+                        egui::StrokeKind::Outside,
+                    );
+                    if l.is_group() {
+                        p.text(
+                            mini.right_bottom() + egui::vec2(-2.0, -2.0),
+                            egui::Align2::RIGHT_BOTTOM,
+                            ic::FOLDER,
+                            egui::FontId::proportional(14.0),
+                            tema::ACENTO,
+                        );
+                    }
+                    x += MINIATURA + 8.0;
+                    // Nombre y detalles.
+                    let texto_r = egui::Rect::from_min_max(
+                        egui::pos2(x, r.min.y + 2.0),
+                        egui::pos2(r.max.x - 4.0, r.max.y - 2.0),
+                    );
+                    let renombrando = self.renombrando.as_ref().is_some_and(|(j, _)| *j == i);
+                    if renombrando {
+                        if let Some((_, nombre)) = self.renombrando.as_mut() {
+                            let mut hijo = ui.new_child(
+                                egui::UiBuilder::new()
+                                    .max_rect(texto_r.shrink2(egui::vec2(0.0, 8.0))),
+                            );
+                            let te = hijo.add(
+                                egui::TextEdit::singleline(nombre).desired_width(texto_r.width()),
+                            );
+                            if !te.has_focus() && !te.lost_focus() {
+                                te.request_focus();
+                            }
+                            if te.lost_focus() {
+                                let ok = !hijo.input(|inp| inp.key_pressed(egui::Key::Escape));
+                                renombrar_fin = Some(ok);
+                            }
+                        }
+                    } else {
+                        p.text(
+                            egui::pos2(texto_r.min.x, r.center().y - 7.0),
+                            egui::Align2::LEFT_CENTER,
+                            &l.name,
+                            egui::FontId::proportional(13.0),
+                            if doc.effectively_visible(i) {
+                                vis.strong_text_color()
+                            } else {
+                                tema::tenue(ui)
+                            },
+                        );
+                        let mut det = Vec::new();
+                        if l.blend != BlendMode::Normal
+                            && !(l.is_group() && l.blend == BlendMode::PassThrough)
+                        {
+                            det.push(l.blend.nombre().to_string());
+                        }
+                        if l.opacity < 0.999 {
+                            det.push(format!("{:.0} %", l.opacity * 100.0));
+                        }
+                        let mut iconos = String::new();
+                        if l.locked {
+                            iconos.push_str(ic::LOCK);
+                        }
+                        if l.lock_alpha {
+                            iconos.push_str(ic::GRID_FOUR);
+                        }
+                        if l.reference {
+                            iconos.push_str(ic::PUSH_PIN);
+                        }
+                        if !iconos.is_empty() {
+                            det.push(iconos);
+                        }
+                        if !det.is_empty() {
+                            p.text(
+                                egui::pos2(texto_r.min.x, r.center().y + 9.0),
+                                egui::Align2::LEFT_CENTER,
+                                det.join(" · "),
+                                egui::FontId::proportional(11.0),
+                                tema::tenue(ui),
+                            );
+                        }
+                    }
+                    if resp.clicked() && !ojo_r.hovered() {
+                        activar = Some(i);
+                    }
+                    if resp.double_clicked() && !renombrando {
+                        self.renombrando = Some((i, l.name.clone()));
+                    }
+                    // Arrastrar y soltar.
+                    if resp.drag_started() {
+                        egui::DragAndDrop::set_payload(ui.ctx(), i);
+                    }
+                    if let Some(desde) = egui::DragAndDrop::payload::<usize>(ui.ctx()).map(|p| *p)
+                        && let Some(pos) = ui.ctx().pointer_hover_pos()
+                        && r.contains(pos)
+                        && desde != i
+                    {
+                        let f = (pos.y - r.min.y) / r.height();
+                        let donde = if l.is_group() && (0.3..0.7).contains(&f) {
+                            Soltar::Dentro
+                        } else if f < 0.5 {
+                            Soltar::Encima
+                        } else {
+                            Soltar::Debajo
+                        };
+                        let c = tema::ACENTO;
+                        match donde {
+                            Soltar::Dentro => p.rect_stroke(
+                                r.shrink(1.0),
+                                4.0,
+                                (2.0, c),
+                                egui::StrokeKind::Inside,
+                            ),
+                            Soltar::Encima => {
+                                p.line_segment([r.left_top(), r.right_top()], (3.0, c))
+                            }
+                            Soltar::Debajo => {
+                                p.line_segment([r.left_bottom(), r.right_bottom()], (3.0, c))
+                            }
+                        };
+                        if ui.input(|inp| inp.pointer.any_released()) {
+                            soltar = Some((desde, i, donde));
+                            egui::DragAndDrop::clear_payload(ui.ctx());
+                        }
+                    }
+                    resp.context_menu(|ui| {
+                        for c in [
+                            Comando::CapaDuplicar,
+                            Comando::CapaFusionarAbajo,
+                            Comando::CapaAgrupar,
+                            Comando::SelDeCapa,
+                            Comando::CapaPropiedades,
+                            Comando::CapaBorrar,
+                        ] {
+                            if ui
+                                .button(format!("{}  {}", c.icono(), c.nombre()))
+                                .clicked()
+                            {
+                                menu = Some((i, c));
+                                ui.close();
+                            }
+                        }
+                        if ui
+                            .button(format!("{}  Cambiar nombre", ic::TEXT_T))
+                            .clicked()
+                        {
+                            self.renombrando = Some((i, self.lienzo.doc.layers[i].name.clone()));
+                            ui.close();
+                        }
+                    });
                 }
             });
-        }
         if ui.input(|inp| inp.pointer.any_released()) {
             egui::DragAndDrop::clear_payload(ui.ctx());
         }
@@ -1244,37 +1305,6 @@ impl Activa {
             self.lienzo.activar_capa(i);
             self.ejecutar(c);
         }
-
-        ui.separator();
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            for c in [
-                Comando::CapaNueva,
-                Comando::CapaCarpeta,
-                Comando::CapaDuplicar,
-                Comando::CapaFusionarAbajo,
-                Comando::CapaSubir,
-                Comando::CapaBajar,
-                Comando::CapaPropiedades,
-                Comando::CapaBorrar,
-            ] {
-                let r = ui.add_enabled(
-                    self.habilitado(c),
-                    egui::Button::new(RichText::new(c.icono()).size(15.0))
-                        .min_size(egui::vec2(28.0, 26.0)),
-                );
-                let atajo = self.atajos.texto(c);
-                if r.on_hover_text(if atajo.is_empty() {
-                    c.nombre().to_string()
-                } else {
-                    format!("{} ({atajo})", c.nombre())
-                })
-                .clicked()
-                {
-                    self.ejecutar(c);
-                }
-            }
-        });
     }
 
     // ----- Historial ------------------------------------------------------------------
@@ -1417,6 +1447,11 @@ impl Activa {
             self.ver_referencias = false;
         }
     }
+}
+
+fn titulo(ui: &mut egui::Ui, icono: &str, texto: &str) {
+    ui.label(RichText::new(format!("{icono}  {texto}")).strong());
+    ui.add_space(2.0);
 }
 
 fn seccion(ui: &mut egui::Ui, titulo: &str, abierta: bool, f: impl FnOnce(&mut egui::Ui)) {
