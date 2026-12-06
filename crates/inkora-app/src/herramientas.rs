@@ -26,11 +26,12 @@ pub enum Herramienta {
     GirarVista,
     Pluma,
     Mesa,
+    Texto,
 }
 
 impl Herramienta {
     /// En el orden de la barra de herramientas (los `None` son separadores).
-    pub const BARRA: [Option<Herramienta>; 17] = [
+    pub const BARRA: [Option<Herramienta>; 18] = [
         Some(Herramienta::Mover),
         Some(Herramienta::Mesa),
         Some(Herramienta::Marco),
@@ -43,6 +44,7 @@ impl Herramienta {
         Some(Herramienta::Degradado),
         Some(Herramienta::Cuentagotas),
         Some(Herramienta::Pluma),
+        Some(Herramienta::Texto),
         None,
         Some(Herramienta::Mano),
         Some(Herramienta::Lupa),
@@ -66,6 +68,7 @@ impl Herramienta {
             Herramienta::GirarVista => Comando::HGirar,
             Herramienta::Pluma => Comando::HPluma,
             Herramienta::Mesa => Comando::HMesa,
+            Herramienta::Texto => Comando::HTexto,
         }
     }
 
@@ -169,6 +172,8 @@ pub struct Herramientas {
     pub expandir: i32,
     pub degradado: TipoDegradado,
     pub colores_degradado: ColoresDegradado,
+    /// Ajustes del próximo texto (familia, tamaño, contorno...).
+    pub texto: inkora_core::Texto,
 }
 
 impl Herramientas {
@@ -213,6 +218,11 @@ impl Herramientas {
             expandir: 1,
             degradado: TipoDegradado::Lineal,
             colores_degradado: ColoresDegradado::PrincipalSecundario,
+            texto: inkora_core::Texto {
+                familia: p.texto_familia.clone(),
+                tam: p.texto_tam.clamp(1.0, 4000.0),
+                ..Default::default()
+            },
         }
     }
 
@@ -234,6 +244,8 @@ impl Herramientas {
         p.color_secundario = rgb(self.color_secundario);
         p.muestras = self.recientes.iter().map(|c| rgb(*c)).collect();
         p.tolerancia = self.tolerancia;
+        p.texto_familia = self.texto.familia.clone();
+        p.texto_tam = self.texto.tam;
     }
 
     /// Identificador del pincel de la herramienta (de pintura) indicada.

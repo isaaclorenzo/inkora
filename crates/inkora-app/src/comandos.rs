@@ -201,6 +201,7 @@ comandos! {
     ImportarCapa => ("archivo.importar_capa", Archivo, "Importar imagen como capa…", ic::FILE_IMAGE, ["Ctrl+Mayús+O"], false),
     ImportarReferencia => ("archivo.importar_referencia", Archivo, "Añadir imagen de referencia…", ic::IMAGES, [], false),
     ImportarPinceles => ("archivo.importar_pinceles", Archivo, "Importar pinceles…", ic::PAINT_BRUSH, [], false),
+    ImportarFuente => ("archivo.importar_fuente", Archivo, "Importar fuente…", ic::TEXT_AA, [], false),
     ExportarPng => ("archivo.exportar_png", Archivo, "Exportar como PNG…", ic::EXPORT, ["Ctrl+Mayús+Alt+W"], false),
     ExportarJpg => ("archivo.exportar_jpg", Archivo, "Exportar como JPG…", ic::EXPORT, [], false),
     Salir => ("archivo.salir", Archivo, "Salir", ic::X, ["Ctrl+Q"], false),
@@ -260,6 +261,7 @@ comandos! {
     CapaVoltearH => ("capa.voltear_h", Capa, "Voltear capa horizontalmente", ic::FLIP_HORIZONTAL, [], false),
     CapaVoltearV => ("capa.voltear_v", Capa, "Voltear capa verticalmente", ic::FLIP_VERTICAL, [], false),
     CapaPropiedades => ("capa.propiedades", Capa, "Propiedades de capa…", ic::SLIDERS, [], false),
+    RasterizarTexto => ("capa.rasterizar", Capa, "Rasterizar texto", ic::TEXT_AA, [], false),
 
     SelTodo => ("seleccion.todo", Seleccion, "Seleccionar todo", ic::SELECTION_ALL, ["Ctrl+A"], false),
     SelNada => ("seleccion.nada", Seleccion, "Deseleccionar", ic::SELECTION_SLASH, ["Ctrl+D"], false),
@@ -310,6 +312,7 @@ comandos! {
     HGirar => ("herramienta.girar", Herramienta, "Girar vista", ic::COMPASS, ["R"], false),
     HPluma => ("herramienta.pluma", Herramienta, "Pluma (trazados)", ic::BEZIER_CURVE, ["P"], false),
     HMesa => ("herramienta.mesa", Herramienta, "Mesa de trabajo", ic::PICTURE_IN_PICTURE, ["Mayús+V"], false),
+    HTexto => ("herramienta.texto", Herramienta, "Texto", ic::TEXT_T, ["T"], false),
 
     PincelMenor => ("pincel.menor", Pincel, "Reducir tamaño del pincel", ic::MINUS_CIRCLE, ["["], true),
     PincelMayor => ("pincel.mayor", Pincel, "Aumentar tamaño del pincel", ic::PLUS_CIRCLE, ["]"], true),

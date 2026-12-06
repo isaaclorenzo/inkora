@@ -105,6 +105,17 @@ pub(crate) enum Gesto {
         inicio: (f64, f64),
         r0: inkora_core::IRect,
     },
+    /// Arrastre para crear un texto (clic: texto de punto; arrastre: caja).
+    TextoNuevo {
+        inicio: (f64, f64),
+        fin: (f64, f64),
+    },
+    /// Arrastre que selecciona letras del texto en edición.
+    TextoSeleccion,
+    /// Ctrl + arrastre: mueve el texto en edición.
+    TextoMover {
+        ultimo: (f64, f64),
+    },
 }
 
 pub(crate) struct Activa {
@@ -163,6 +174,7 @@ pub(crate) struct Activa {
     pub(crate) auto: Autoguardado,
     pub(crate) recuperables: Vec<inkora_io::Recuperable>,
     pub(crate) titulo_actual: String,
+    pub(crate) fuentes_ui: crate::texto_ui::SelectorFuentes,
 }
 
 impl ApplicationHandler for App {
@@ -316,6 +328,8 @@ impl ApplicationHandler for App {
 impl Activa {
     fn crear(event_loop: &ActiveEventLoop, inicio: Instant) -> anyhow::Result<Self> {
         let prefs = Preferencias::cargar();
+        // Las fuentes del texto se cargan mientras se abre la ventana.
+        crate::texto_ui::cargar_en_segundo_plano();
         #[cfg_attr(not(windows), allow(unused_mut))]
         let mut attrs = Window::default_attributes()
             .with_title(t::NOMBRE_APP)
@@ -482,6 +496,7 @@ impl Activa {
             auto,
             recuperables: crate::archivo::recuperables(),
             titulo_actual: String::new(),
+            fuentes_ui: Default::default(),
         };
         activa.aplicar_historial();
         activa.titulo();
@@ -719,6 +734,10 @@ impl Activa {
                         }
                     }
                 }
+                Herramienta::Texto => match self.texto_presionar(doc) {
+                    Some(g) => g,
+                    None => return,
+                },
                 Herramienta::Mover => {
                     if self.lienzo.empezar_transformacion(true) {
                         let m0 = self
@@ -898,6 +917,9 @@ impl Activa {
                 self.lienzo.vista.rotar_en(a - previo, c);
             }
             Gesto::Cuentagotas => self.cuentagotas(v),
+            Gesto::TextoNuevo { .. } | Gesto::TextoSeleccion | Gesto::TextoMover { .. } => {
+                self.texto_mover(doc)
+            }
             Gesto::Marco { inicio, fin, .. } => {
                 let mut f = doc;
                 if self.mods.shift_key() && !matches!(self.herramientas.sel_op, MaskOp::Add) {
@@ -1116,6 +1138,7 @@ impl Activa {
                 self.lienzo.cerrar_extras(t::HIS_MESA);
             }
             Some(Gesto::Pluma { .. }) => self.lienzo.cerrar_extras(t::HIS_PLUMA),
+            Some(Gesto::TextoNuevo { inicio, fin }) => self.texto_soltar(inicio, fin),
             Some(Gesto::Degradado { inicio, fin }) => {
                 if (fin.0 - inicio.0).abs() + (fin.1 - inicio.1).abs() < 1.0 {
                     self.lienzo.cancelar_previa();
@@ -1183,6 +1206,10 @@ impl Activa {
         if ctx.egui_wants_keyboard_input()
             || self.dialogo.as_ref().is_some_and(|d| d.captura_teclado())
         {
+            return;
+        }
+        // Escribiendo un texto, las teclas son letras.
+        if self.teclado_texto(ctx) {
             return;
         }
         let eventos: Vec<egui::Event> = ctx.input(|i| i.events.clone());

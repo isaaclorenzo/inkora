@@ -29,6 +29,7 @@ pub struct LayerProps {
     pub reference: bool,
     pub label: u8,
     pub kind: LayerKind,
+    pub texto: Option<std::sync::Arc<crate::texto::Texto>>,
 }
 
 impl LayerProps {
@@ -44,6 +45,7 @@ impl LayerProps {
             reference: l.reference,
             label: l.label,
             kind: l.kind,
+            texto: l.texto.clone(),
         }
     }
 
@@ -58,6 +60,7 @@ impl LayerProps {
         l.reference = self.reference;
         l.label = self.label;
         l.kind = self.kind;
+        l.texto.clone_from(&self.texto);
     }
 }
 

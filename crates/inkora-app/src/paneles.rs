@@ -1208,6 +1208,21 @@ impl Activa {
                         (1.0, Color32::from_gray(90)),
                         egui::StrokeKind::Outside,
                     );
+                    if l.texto.is_some() {
+                        // Capa de texto: una «T» en una placa, como en Photoshop.
+                        let placa = egui::Rect::from_min_size(
+                            mini.right_bottom() - egui::vec2(17.0, 17.0),
+                            egui::vec2(16.0, 16.0),
+                        );
+                        p.rect_filled(placa, 3.0, Color32::from_rgb(70, 72, 90));
+                        p.text(
+                            placa.center(),
+                            egui::Align2::CENTER_CENTER,
+                            ic::TEXT_T,
+                            egui::FontId::proportional(12.0),
+                            Color32::WHITE,
+                        );
+                    }
                     if l.is_group() {
                         p.text(
                             mini.right_bottom() + egui::vec2(-2.0, -2.0),
@@ -1338,9 +1353,20 @@ impl Activa {
                             Comando::CapaFusionarAbajo,
                             Comando::CapaAgrupar,
                             Comando::SelDeCapa,
+                            Comando::RasterizarTexto,
                             Comando::CapaPropiedades,
                             Comando::CapaBorrar,
                         ] {
+                            if c == Comando::RasterizarTexto
+                                && self
+                                    .lienzo
+                                    .doc
+                                    .layers
+                                    .get(i)
+                                    .is_none_or(|l| l.texto.is_none())
+                            {
+                                continue;
+                            }
                             if ui
                                 .button(format!("{}  {}", c.icono(), c.nombre()))
                                 .clicked()

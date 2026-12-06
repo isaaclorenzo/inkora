@@ -1,0 +1,2310 @@
+{
+ "familias": [
+  {
+   "familia": "Comic Neue",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "ComicNeue/ComicNeue-Regular.ttf",
+    "B": "ComicNeue/ComicNeue-Bold.ttf",
+    "I": "ComicNeue/ComicNeue-Italic.ttf",
+    "BI": "ComicNeue/ComicNeue-BoldItalic.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Bangers",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "Bangers/Bangers-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Comic Relief",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "ComicRelief/ComicRelief-Regular.ttf",
+    "B": "ComicRelief/ComicRelief-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Patrick Hand",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "PatrickHand/PatrickHand-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Patrick Hand SC",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "PatrickHandSC/PatrickHandSC-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Short Stack",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "ShortStack/ShortStack-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Coming Soon",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "ComingSoon/ComingSoon-Regular.ttf"
+   },
+   "licencia": "LICENSE.txt"
+  },
+  {
+   "familia": "Walter Turncoat",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "WalterTurncoat/WalterTurncoat-Regular.ttf"
+   },
+   "licencia": "LICENSE.txt"
+  },
+  {
+   "familia": "Schoolbell",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "Schoolbell/Schoolbell-Regular.ttf"
+   },
+   "licencia": "LICENSE.txt"
+  },
+  {
+   "familia": "Gochi Hand",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "GochiHand/GochiHand-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Architects Daughter",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "ArchitectsDaughter/ArchitectsDaughter-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Kalam",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "Kalam/Kalam-Regular.ttf",
+    "B": "Kalam/Kalam-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Love Ya Like A Sister",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "LoveYaLikeASister/LoveYaLikeASister-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Just Another Hand",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "JustAnotherHand/JustAnotherHand-Regular.ttf"
+   },
+   "licencia": "LICENSE.txt"
+  },
+  {
+   "familia": "Chewy",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "Chewy/Chewy-Regular.ttf"
+   },
+   "licencia": "LICENSE.txt"
+  },
+  {
+   "familia": "Bubblegum Sans",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "BubblegumSans/BubblegumSans-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Boogaloo",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "Boogaloo/Boogaloo-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Luckiest Guy",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "LuckiestGuy/LuckiestGuy-Regular.ttf"
+   },
+   "licencia": "LICENSE.txt"
+  },
+  {
+   "familia": "Fredoka",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "Fredoka/Fredoka-Regular.ttf",
+    "B": "Fredoka/Fredoka-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Sniglet",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "Sniglet/Sniglet-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Carter One",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "CarterOne/CarterOne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Lilita One",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "LilitaOne/LilitaOne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Titan One",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "TitanOne/TitanOne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Londrina Solid",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "LondrinaSolid/LondrinaSolid-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Baloo 2",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "Baloo2/Baloo2-Regular.ttf",
+    "B": "Baloo2/Baloo2-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Mali",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "Mali/Mali-Regular.ttf",
+    "B": "Mali/Mali-Bold.ttf",
+    "I": "Mali/Mali-Italic.ttf",
+    "BI": "Mali/Mali-BoldItalic.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Itim",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "Itim/Itim-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Grandstander",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "Grandstander/Grandstander-Regular.ttf",
+    "B": "Grandstander/Grandstander-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Sour Gummy",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "SourGummy/SourGummy-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Bowlby One SC",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "BowlbyOneSC/BowlbyOneSC-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Ranchers",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "Ranchers/Ranchers-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Slackey",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "Slackey/Slackey-Regular.ttf"
+   },
+   "licencia": "LICENSE.txt"
+  },
+  {
+   "familia": "Spicy Rice",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "SpicyRice/SpicyRice-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Sigmar One",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "SigmarOne/SigmarOne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Lemon",
+   "categoria": "Cómic y bocadillos",
+   "archivos": {
+    "R": "Lemon/Lemon-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Permanent Marker",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "PermanentMarker/PermanentMarker-Regular.ttf"
+   },
+   "licencia": "LICENSE.txt"
+  },
+  {
+   "familia": "Rock Salt",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "RockSalt/RockSalt-Regular.ttf"
+   },
+   "licencia": "LICENSE.txt"
+  },
+  {
+   "familia": "Knewave",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "Knewave/Knewave-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Freckle Face",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "FreckleFace/FreckleFace-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Creepster",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "Creepster/Creepster-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Nosifer",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "Nosifer/Nosifer-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Butcherman",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "Butcherman/Butcherman-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Eater",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "Eater/Eater-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Metal Mania",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "MetalMania/MetalMania-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Frijole",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "Frijole/Frijole-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Rubik Wet Paint",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "RubikWetPaint/RubikWetPaint-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Rubik Glitch",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "RubikGlitch/RubikGlitch-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Rubik Dirt",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "RubikDirt/RubikDirt-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Rubik Beastly",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "RubikBeastly/RubikBeastly-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Rubik Puddles",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "RubikPuddles/RubikPuddles-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Rubik Moonrocks",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "RubikMoonrocks/RubikMoonrocks-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Rubik Burned",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "RubikBurned/RubikBurned-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Rubik Bubbles",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "RubikBubbles/RubikBubbles-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Rubik Vinyl",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "RubikVinyl/RubikVinyl-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Rubik Iso",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "RubikIso/RubikIso-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Rubik Mono One",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "RubikMonoOne/RubikMonoOne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Bungee",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "Bungee/Bungee-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Bungee Shade",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "BungeeShade/BungeeShade-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Bungee Inline",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "BungeeInline/BungeeInline-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Faster One",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "FasterOne/FasterOne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Monoton",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "Monoton/Monoton-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Black Ops One",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "BlackOpsOne/BlackOpsOne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Russo One",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "RussoOne/RussoOne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Fugaz One",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "FugazOne/FugazOne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Passion One",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "PassionOne/PassionOne-Regular.ttf",
+    "B": "PassionOne/PassionOne-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Ultra",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "Ultra/Ultra-Regular.ttf"
+   },
+   "licencia": "LICENSE.txt"
+  },
+  {
+   "familia": "Rammetto One",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "RammettoOne/RammettoOne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Holtwood One SC",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "HoltwoodOneSC/HoltwoodOneSC-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Shojumaru",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "Shojumaru/Shojumaru-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Kavoon",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "Kavoon/Kavoon-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Jolly Lodger",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "JollyLodger/JollyLodger-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Mystery Quest",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "MysteryQuest/MysteryQuest-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Emblema One",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "EmblemaOne/EmblemaOne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Shrikhand",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "Shrikhand/Shrikhand-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Fascinate",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "Fascinate/Fascinate-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Londrina Shadow",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "LondrinaShadow/LondrinaShadow-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Londrina Sketch",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "LondrinaSketch/LondrinaSketch-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Cabin Sketch",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "CabinSketch/CabinSketch-Regular.ttf",
+    "B": "CabinSketch/CabinSketch-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Bagel Fat One",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "BagelFatOne/BagelFatOne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Modak",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "Modak/Modak-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Tilt Warp",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "TiltWarp/TiltWarp-Regular-VariableFont_XROT,YROT.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Bungee Outline",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "BungeeOutline/BungeeOutline-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Sedgwick Ave Display",
+   "categoria": "Onomatopeyas y efectos",
+   "archivos": {
+    "R": "SedgwickAveDisplay/SedgwickAveDisplay-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Dela Gothic One",
+   "categoria": "Japonesa (manga)",
+   "archivos": {
+    "R": "DelaGothicOne/DelaGothicOne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Reggae One",
+   "categoria": "Japonesa (manga)",
+   "archivos": {
+    "R": "ReggaeOne/ReggaeOne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "RocknRoll One",
+   "categoria": "Japonesa (manga)",
+   "archivos": {
+    "R": "RocknRollOne/RocknRollOne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "DotGothic16",
+   "categoria": "Japonesa (manga)",
+   "archivos": {
+    "R": "DotGothic16/DotGothic16-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Hachi Maru Pop",
+   "categoria": "Japonesa (manga)",
+   "archivos": {
+    "R": "HachiMaruPop/HachiMaruPop-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Black Han Sans",
+   "categoria": "Coreana (webtoon)",
+   "archivos": {
+    "R": "BlackHanSans/BlackHanSans-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Do Hyeon",
+   "categoria": "Coreana (webtoon)",
+   "archivos": {
+    "R": "DoHyeon/DoHyeon-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Gugi",
+   "categoria": "Coreana (webtoon)",
+   "archivos": {
+    "R": "Gugi/Gugi-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Single Day",
+   "categoria": "Coreana (webtoon)",
+   "archivos": {
+    "R": "SingleDay/SingleDay-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Cute Font",
+   "categoria": "Coreana (webtoon)",
+   "archivos": {
+    "R": "CuteFont/CuteFont-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Caveat",
+   "categoria": "Manuscrita",
+   "archivos": {
+    "R": "Caveat/Caveat-Regular.ttf",
+    "B": "Caveat/Caveat-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Indie Flower",
+   "categoria": "Manuscrita",
+   "archivos": {
+    "R": "IndieFlower/IndieFlower-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Shadows Into Light",
+   "categoria": "Manuscrita",
+   "archivos": {
+    "R": "ShadowsIntoLight/ShadowsIntoLight-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Amatic SC",
+   "categoria": "Manuscrita",
+   "archivos": {
+    "R": "AmaticSC/AmaticSC-Regular.ttf",
+    "B": "AmaticSC/AmaticSC-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Handlee",
+   "categoria": "Manuscrita",
+   "archivos": {
+    "R": "Handlee/Handlee-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Neucha",
+   "categoria": "Manuscrita",
+   "archivos": {
+    "R": "Neucha/Neucha-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Gloria Hallelujah",
+   "categoria": "Manuscrita",
+   "archivos": {
+    "R": "GloriaHallelujah/GloriaHallelujah-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Annie Use Your Telescope",
+   "categoria": "Manuscrita",
+   "archivos": {
+    "R": "AnnieUseYourTelescope/AnnieUseYourTelescope-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Covered By Your Grace",
+   "categoria": "Manuscrita",
+   "archivos": {
+    "R": "CoveredByYourGrace/CoveredByYourGrace-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Reenie Beanie",
+   "categoria": "Manuscrita",
+   "archivos": {
+    "R": "ReenieBeanie/ReenieBeanie-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Nothing You Could Do",
+   "categoria": "Manuscrita",
+   "archivos": {
+    "R": "NothingYouCouldDo/NothingYouCouldDo-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Homemade Apple",
+   "categoria": "Manuscrita",
+   "archivos": {
+    "R": "HomemadeApple/HomemadeApple-Regular.ttf"
+   },
+   "licencia": "LICENSE.txt"
+  },
+  {
+   "familia": "The Girl Next Door",
+   "categoria": "Manuscrita",
+   "archivos": {
+    "R": "TheGirlNextDoor/TheGirlNextDoor-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Sue Ellen Francisco",
+   "categoria": "Manuscrita",
+   "archivos": {
+    "R": "SueEllenFrancisco/SueEllenFrancisco-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Waiting for the Sunrise",
+   "categoria": "Manuscrita",
+   "archivos": {
+    "R": "WaitingfortheSunrise/WaitingfortheSunrise-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Zeyada",
+   "categoria": "Manuscrita",
+   "archivos": {
+    "R": "Zeyada/Zeyada-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Bad Script",
+   "categoria": "Manuscrita",
+   "archivos": {
+    "R": "BadScript/BadScript-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Kristi",
+   "categoria": "Manuscrita",
+   "archivos": {
+    "R": "Kristi/Kristi-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Delius",
+   "categoria": "Manuscrita",
+   "archivos": {
+    "R": "Delius/Delius-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Pangolin",
+   "categoria": "Manuscrita",
+   "archivos": {
+    "R": "Pangolin/Pangolin-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Sriracha",
+   "categoria": "Manuscrita",
+   "archivos": {
+    "R": "Sriracha/Sriracha-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Swanky and Moo Moo",
+   "categoria": "Manuscrita",
+   "archivos": {
+    "R": "SwankyandMooMoo/SwankyandMooMoo-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Dancing Script",
+   "categoria": "Caligrafía",
+   "archivos": {
+    "R": "DancingScript/DancingScript-Regular.ttf",
+    "B": "DancingScript/DancingScript-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Pacifico",
+   "categoria": "Caligrafía",
+   "archivos": {
+    "R": "Pacifico/Pacifico-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Lobster",
+   "categoria": "Caligrafía",
+   "archivos": {
+    "R": "Lobster/Lobster-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Great Vibes",
+   "categoria": "Caligrafía",
+   "archivos": {
+    "R": "GreatVibes/GreatVibes-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Satisfy",
+   "categoria": "Caligrafía",
+   "archivos": {
+    "R": "Satisfy/Satisfy-Regular.ttf"
+   },
+   "licencia": "LICENSE.txt"
+  },
+  {
+   "familia": "Sacramento",
+   "categoria": "Caligrafía",
+   "archivos": {
+    "R": "Sacramento/Sacramento-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Allura",
+   "categoria": "Caligrafía",
+   "archivos": {
+    "R": "Allura/Allura-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Parisienne",
+   "categoria": "Caligrafía",
+   "archivos": {
+    "R": "Parisienne/Parisienne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Kaushan Script",
+   "categoria": "Caligrafía",
+   "archivos": {
+    "R": "KaushanScript/KaushanScript-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Yellowtail",
+   "categoria": "Caligrafía",
+   "archivos": {
+    "R": "Yellowtail/Yellowtail-Regular.ttf"
+   },
+   "licencia": "LICENSE.txt"
+  },
+  {
+   "familia": "Cookie",
+   "categoria": "Caligrafía",
+   "archivos": {
+    "R": "Cookie/Cookie-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Courgette",
+   "categoria": "Caligrafía",
+   "archivos": {
+    "R": "Courgette/Courgette-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Marck Script",
+   "categoria": "Caligrafía",
+   "archivos": {
+    "R": "MarckScript/MarckScript-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Mr Dafoe",
+   "categoria": "Caligrafía",
+   "archivos": {
+    "R": "MrDafoe/MrDafoe-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Mrs Saint Delafield",
+   "categoria": "Caligrafía",
+   "archivos": {
+    "R": "MrsSaintDelafield/MrsSaintDelafield-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Tangerine",
+   "categoria": "Caligrafía",
+   "archivos": {
+    "R": "Tangerine/Tangerine-Regular.ttf",
+    "B": "Tangerine/Tangerine-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Alex Brush",
+   "categoria": "Caligrafía",
+   "archivos": {
+    "R": "AlexBrush/AlexBrush-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Pinyon Script",
+   "categoria": "Caligrafía",
+   "archivos": {
+    "R": "PinyonScript/PinyonScript-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Italianno",
+   "categoria": "Caligrafía",
+   "archivos": {
+    "R": "Italianno/Italianno-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Playball",
+   "categoria": "Caligrafía",
+   "archivos": {
+    "R": "Playball/Playball-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Damion",
+   "categoria": "Caligrafía",
+   "archivos": {
+    "R": "Damion/Damion-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Monsieur La Doulaise",
+   "categoria": "Caligrafía",
+   "archivos": {
+    "R": "MonsieurLaDoulaise/MonsieurLaDoulaise-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Herr Von Muellerhoff",
+   "categoria": "Caligrafía",
+   "archivos": {
+    "R": "HerrVonMuellerhoff/HerrVonMuellerhoff-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Rouge Script",
+   "categoria": "Caligrafía",
+   "archivos": {
+    "R": "RougeScript/RougeScript-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Berkshire Swash",
+   "categoria": "Caligrafía",
+   "archivos": {
+    "R": "BerkshireSwash/BerkshireSwash-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Lobster Two",
+   "categoria": "Caligrafía",
+   "archivos": {
+    "R": "LobsterTwo/LobsterTwo-Regular.ttf",
+    "B": "LobsterTwo/LobsterTwo-Bold.ttf",
+    "I": "LobsterTwo/LobsterTwo-Italic.ttf",
+    "BI": "LobsterTwo/LobsterTwo-BoldItalic.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Roboto",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "Roboto/Roboto-Regular.ttf",
+    "B": "Roboto/Roboto-Bold.ttf",
+    "I": "Roboto/Roboto-Italic.ttf",
+    "BI": "Roboto/Roboto-BoldItalic.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Open Sans",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "OpenSans/OpenSans-Regular.ttf",
+    "B": "OpenSans/OpenSans-Bold.ttf",
+    "I": "OpenSans/OpenSans-Italic.ttf",
+    "BI": "OpenSans/OpenSans-BoldItalic.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Lato",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "Lato/Lato-Regular.ttf",
+    "B": "Lato/Lato-Bold.ttf",
+    "I": "Lato/Lato-Italic.ttf",
+    "BI": "Lato/Lato-BoldItalic.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Montserrat",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "Montserrat/Montserrat-Regular.ttf",
+    "B": "Montserrat/Montserrat-Bold.ttf",
+    "I": "Montserrat/Montserrat-Italic.ttf",
+    "BI": "Montserrat/Montserrat-BoldItalic.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Poppins",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "Poppins/Poppins-Regular.ttf",
+    "B": "Poppins/Poppins-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Inter",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "Inter/Inter_18pt-Regular.ttf",
+    "B": "Inter/Inter_18pt-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Raleway",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "Raleway/Raleway-Regular.ttf",
+    "B": "Raleway/Raleway-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Nunito",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "Nunito/Nunito-Regular.ttf",
+    "B": "Nunito/Nunito-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Ubuntu",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "Ubuntu/Ubuntu-Regular.ttf",
+    "B": "Ubuntu/Ubuntu-Bold.ttf"
+   },
+   "licencia": "UFL.txt"
+  },
+  {
+   "familia": "Noto Sans",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "NotoSans/NotoSans-Regular.ttf",
+    "B": "NotoSans/NotoSans-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "PT Sans",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "PTSans/PTSans-Regular.ttf",
+    "B": "PTSans/PTSans-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Source Sans 3",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "SourceSans3/SourceSans3-Regular.ttf",
+    "B": "SourceSans3/SourceSans3-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Work Sans",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "WorkSans/WorkSans-Regular.ttf",
+    "B": "WorkSans/WorkSans-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Rubik",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "Rubik/Rubik-Regular.ttf",
+    "B": "Rubik/Rubik-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Mulish",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "Mulish/Mulish-Regular.ttf",
+    "B": "Mulish/Mulish-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Fira Sans",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "FiraSans/FiraSans-Regular.ttf",
+    "B": "FiraSans/FiraSans-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "IBM Plex Sans",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "IBMPlexSans/IBMPlexSans-Regular.ttf",
+    "B": "IBMPlexSans/IBMPlexSans-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "DM Sans",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "DMSans/DMSans-Regular.ttf",
+    "B": "DMSans/DMSans-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Josefin Sans",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "JosefinSans/JosefinSans-Regular.ttf",
+    "B": "JosefinSans/JosefinSans-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Quicksand",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "Quicksand/Quicksand-Regular.ttf",
+    "B": "Quicksand/Quicksand-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Comfortaa",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "Comfortaa/Comfortaa-Regular.ttf",
+    "B": "Comfortaa/Comfortaa-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Varela Round",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "VarelaRound/VarelaRound-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Roboto Condensed",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "RobotoCondensed/RobotoCondensed-Regular.ttf",
+    "B": "RobotoCondensed/RobotoCondensed-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Barlow",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "Barlow/Barlow-Regular.ttf",
+    "B": "Barlow/Barlow-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Barlow Condensed",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "BarlowCondensed/BarlowCondensed-Regular.ttf",
+    "B": "BarlowCondensed/BarlowCondensed-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Manrope",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "Manrope/Manrope-Regular.ttf",
+    "B": "Manrope/Manrope-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Outfit",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "Outfit/Outfit-Regular.ttf",
+    "B": "Outfit/Outfit-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Lexend",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "Lexend/Lexend-Regular.ttf",
+    "B": "Lexend/Lexend-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Space Grotesk",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "SpaceGrotesk/SpaceGrotesk-Regular.ttf",
+    "B": "SpaceGrotesk/SpaceGrotesk-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Kanit",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "Kanit/Kanit-Regular.ttf",
+    "B": "Kanit/Kanit-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Exo 2",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "Exo2/Exo2-Regular.ttf",
+    "B": "Exo2/Exo2-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Cabin",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "Cabin/Cabin-Regular.ttf",
+    "B": "Cabin/Cabin-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Libre Franklin",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "LibreFranklin/LibreFranklin-Regular.ttf",
+    "B": "LibreFranklin/LibreFranklin-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Hind",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "Hind/Hind-Regular.ttf",
+    "B": "Hind/Hind-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Titillium Web",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "TitilliumWeb/TitilliumWeb-Regular.ttf",
+    "B": "TitilliumWeb/TitilliumWeb-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Archivo",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "Archivo/Archivo-Regular.ttf",
+    "B": "Archivo/Archivo-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Asap",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "Asap/Asap-Regular.ttf",
+    "B": "Asap/Asap-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Figtree",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "Figtree/Figtree-Regular.ttf",
+    "B": "Figtree/Figtree-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Plus Jakarta Sans",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "PlusJakartaSans/PlusJakartaSans-Regular.ttf",
+    "B": "PlusJakartaSans/PlusJakartaSans-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Sora",
+   "categoria": "Sin serifa",
+   "archivos": {
+    "R": "Sora/Sora-Regular.ttf",
+    "B": "Sora/Sora-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Playfair Display",
+   "categoria": "Con serifa",
+   "archivos": {
+    "R": "PlayfairDisplay/PlayfairDisplay-Regular.ttf",
+    "B": "PlayfairDisplay/PlayfairDisplay-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Merriweather",
+   "categoria": "Con serifa",
+   "archivos": {
+    "R": "Merriweather/Merriweather_96pt-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Lora",
+   "categoria": "Con serifa",
+   "archivos": {
+    "R": "Lora/Lora-Regular.ttf",
+    "B": "Lora/Lora-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "PT Serif",
+   "categoria": "Con serifa",
+   "archivos": {
+    "R": "PTSerif/PTSerif-Regular.ttf",
+    "B": "PTSerif/PTSerif-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Noto Serif",
+   "categoria": "Con serifa",
+   "archivos": {
+    "R": "NotoSerif/NotoSerif-Regular.ttf",
+    "B": "NotoSerif/NotoSerif-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Source Serif 4",
+   "categoria": "Con serifa",
+   "archivos": {
+    "R": "SourceSerif4/SourceSerif4-Regular.ttf",
+    "B": "SourceSerif4/SourceSerif4-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Libre Baskerville",
+   "categoria": "Con serifa",
+   "archivos": {
+    "R": "LibreBaskerville/LibreBaskerville-Regular.ttf",
+    "B": "LibreBaskerville/LibreBaskerville-Bold.ttf",
+    "I": "LibreBaskerville/LibreBaskerville-Italic.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Crimson Text",
+   "categoria": "Con serifa",
+   "archivos": {
+    "R": "CrimsonText/CrimsonText-Regular.ttf",
+    "B": "CrimsonText/CrimsonText-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "EB Garamond",
+   "categoria": "Con serifa",
+   "archivos": {
+    "R": "EBGaramond/EBGaramond-Regular.ttf",
+    "B": "EBGaramond/EBGaramond-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Cormorant Garamond",
+   "categoria": "Con serifa",
+   "archivos": {
+    "R": "CormorantGaramond/CormorantGaramond-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Roboto Slab",
+   "categoria": "Con serifa",
+   "archivos": {
+    "R": "RobotoSlab/RobotoSlab-Regular.ttf",
+    "B": "RobotoSlab/RobotoSlab-Bold.ttf"
+   },
+   "licencia": "LICENSE.txt"
+  },
+  {
+   "familia": "Bitter",
+   "categoria": "Con serifa",
+   "archivos": {
+    "R": "Bitter/Bitter-Regular.ttf",
+    "B": "Bitter/Bitter-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Spectral",
+   "categoria": "Con serifa",
+   "archivos": {
+    "R": "Spectral/Spectral-Regular.ttf",
+    "B": "Spectral/Spectral-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Zilla Slab",
+   "categoria": "Con serifa",
+   "archivos": {
+    "R": "ZillaSlab/ZillaSlab-Regular.ttf",
+    "B": "ZillaSlab/ZillaSlab-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Arvo",
+   "categoria": "Con serifa",
+   "archivos": {
+    "R": "Arvo/Arvo-Regular.ttf",
+    "B": "Arvo/Arvo-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Old Standard TT",
+   "categoria": "Con serifa",
+   "archivos": {
+    "R": "OldStandardTT/OldStandardTT-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Cardo",
+   "categoria": "Con serifa",
+   "archivos": {
+    "R": "Cardo/Cardo-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Domine",
+   "categoria": "Con serifa",
+   "archivos": {
+    "R": "Domine/Domine-Regular.ttf",
+    "B": "Domine/Domine-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Alegreya",
+   "categoria": "Con serifa",
+   "archivos": {
+    "R": "Alegreya/Alegreya-Regular.ttf",
+    "B": "Alegreya/Alegreya-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Vollkorn",
+   "categoria": "Con serifa",
+   "archivos": {
+    "R": "Vollkorn/Vollkorn-Regular.ttf",
+    "B": "Vollkorn/Vollkorn-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "DM Serif Display",
+   "categoria": "Con serifa",
+   "archivos": {
+    "R": "DMSerifDisplay/DMSerifDisplay-Regular.ttf",
+    "I": "DMSerifDisplay/DMSerifDisplay-Italic.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Abril Fatface",
+   "categoria": "Con serifa",
+   "archivos": {
+    "R": "AbrilFatface/AbrilFatface-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Alfa Slab One",
+   "categoria": "Con serifa",
+   "archivos": {
+    "R": "AlfaSlabOne/AlfaSlabOne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Josefin Slab",
+   "categoria": "Con serifa",
+   "archivos": {
+    "R": "JosefinSlab/JosefinSlab-Regular.ttf",
+    "B": "JosefinSlab/JosefinSlab-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "IBM Plex Serif",
+   "categoria": "Con serifa",
+   "archivos": {
+    "R": "IBMPlexSerif/IBMPlexSerif-Regular.ttf",
+    "B": "IBMPlexSerif/IBMPlexSerif-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Oswald",
+   "categoria": "Rótulos",
+   "archivos": {
+    "R": "Oswald/Oswald-Regular.ttf",
+    "B": "Oswald/Oswald-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Bebas Neue",
+   "categoria": "Rótulos",
+   "archivos": {
+    "R": "BebasNeue/BebasNeue-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Anton",
+   "categoria": "Rótulos",
+   "archivos": {
+    "R": "Anton/Anton-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Archivo Black",
+   "categoria": "Rótulos",
+   "archivos": {
+    "R": "ArchivoBlack/ArchivoBlack-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Righteous",
+   "categoria": "Rótulos",
+   "archivos": {
+    "R": "Righteous/Righteous-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Staatliches",
+   "categoria": "Rótulos",
+   "archivos": {
+    "R": "Staatliches/Staatliches-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Squada One",
+   "categoria": "Rótulos",
+   "archivos": {
+    "R": "SquadaOne/SquadaOne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Teko",
+   "categoria": "Rótulos",
+   "archivos": {
+    "R": "Teko/Teko-Regular.ttf",
+    "B": "Teko/Teko-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Big Shoulders",
+   "categoria": "Rótulos",
+   "archivos": {
+    "R": "BigShoulders/BigShoulders-Regular.ttf",
+    "B": "BigShoulders/BigShoulders-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Bowlby One",
+   "categoria": "Rótulos",
+   "archivos": {
+    "R": "BowlbyOne/BowlbyOne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Paytone One",
+   "categoria": "Rótulos",
+   "archivos": {
+    "R": "PaytoneOne/PaytoneOne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Days One",
+   "categoria": "Rótulos",
+   "archivos": {
+    "R": "DaysOne/DaysOne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Changa One",
+   "categoria": "Rótulos",
+   "archivos": {
+    "R": "ChangaOne/ChangaOne-Regular.ttf",
+    "I": "ChangaOne/ChangaOne-Italic.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Racing Sans One",
+   "categoria": "Rótulos",
+   "archivos": {
+    "R": "RacingSansOne/RacingSansOne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Alumni Sans",
+   "categoria": "Rótulos",
+   "archivos": {
+    "R": "AlumniSans/AlumniSans-Regular.ttf",
+    "B": "AlumniSans/AlumniSans-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "League Spartan",
+   "categoria": "Rótulos",
+   "archivos": {
+    "R": "LeagueSpartan/LeagueSpartan-Regular.ttf",
+    "B": "LeagueSpartan/LeagueSpartan-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Fjalla One",
+   "categoria": "Rótulos",
+   "archivos": {
+    "R": "FjallaOne/FjallaOne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Francois One",
+   "categoria": "Rótulos",
+   "archivos": {
+    "R": "FrancoisOne/FrancoisOne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Saira Stencil",
+   "categoria": "Rótulos",
+   "archivos": {
+    "R": "SairaStencil/SairaStencil-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Stardos Stencil",
+   "categoria": "Rótulos",
+   "archivos": {
+    "R": "StardosStencil/StardosStencil-Regular.ttf",
+    "B": "StardosStencil/StardosStencil-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Allerta Stencil",
+   "categoria": "Rótulos",
+   "archivos": {
+    "R": "AllertaStencil/AllertaStencil-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Orbitron",
+   "categoria": "Rótulos",
+   "archivos": {
+    "R": "Orbitron/Orbitron-Regular.ttf",
+    "B": "Orbitron/Orbitron-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Audiowide",
+   "categoria": "Rótulos",
+   "archivos": {
+    "R": "Audiowide/Audiowide-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Michroma",
+   "categoria": "Rótulos",
+   "archivos": {
+    "R": "Michroma/Michroma-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Poller One",
+   "categoria": "Rótulos",
+   "archivos": {
+    "R": "PollerOne/PollerOne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Chango",
+   "categoria": "Rótulos",
+   "archivos": {
+    "R": "Chango/Chango-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Press Start 2P",
+   "categoria": "Retro y píxel",
+   "archivos": {
+    "R": "PressStart2P/PressStart2P-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "VT323",
+   "categoria": "Retro y píxel",
+   "archivos": {
+    "R": "VT323/VT323-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Silkscreen",
+   "categoria": "Retro y píxel",
+   "archivos": {
+    "R": "Silkscreen/Silkscreen-Regular.ttf",
+    "B": "Silkscreen/Silkscreen-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Pixelify Sans",
+   "categoria": "Retro y píxel",
+   "archivos": {
+    "R": "PixelifySans/PixelifySans-Regular.ttf",
+    "B": "PixelifySans/PixelifySans-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Jersey 10",
+   "categoria": "Retro y píxel",
+   "archivos": {
+    "R": "Jersey10/Jersey10-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Tiny5",
+   "categoria": "Retro y píxel",
+   "archivos": {
+    "R": "Tiny5/Tiny5-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Special Elite",
+   "categoria": "Retro y píxel",
+   "archivos": {
+    "R": "SpecialElite/SpecialElite-Regular.ttf"
+   },
+   "licencia": "LICENSE.txt"
+  },
+  {
+   "familia": "Courier Prime",
+   "categoria": "Retro y píxel",
+   "archivos": {
+    "R": "CourierPrime/CourierPrime-Regular.ttf",
+    "B": "CourierPrime/CourierPrime-Bold.ttf",
+    "I": "CourierPrime/CourierPrime-Italic.ttf",
+    "BI": "CourierPrime/CourierPrime-BoldItalic.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Monofett",
+   "categoria": "Retro y píxel",
+   "archivos": {
+    "R": "Monofett/Monofett-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Bungee Hairline",
+   "categoria": "Retro y píxel",
+   "archivos": {
+    "R": "BungeeHairline/BungeeHairline-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Codystar",
+   "categoria": "Retro y píxel",
+   "archivos": {
+    "R": "Codystar/Codystar-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Wallpoet",
+   "categoria": "Retro y píxel",
+   "archivos": {
+    "R": "Wallpoet/Wallpoet-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Roboto Mono",
+   "categoria": "Monoespaciada",
+   "archivos": {
+    "R": "RobotoMono/RobotoMono-Regular.ttf",
+    "B": "RobotoMono/RobotoMono-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Source Code Pro",
+   "categoria": "Monoespaciada",
+   "archivos": {
+    "R": "SourceCodePro/SourceCodePro-Regular.ttf",
+    "B": "SourceCodePro/SourceCodePro-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Fira Code",
+   "categoria": "Monoespaciada",
+   "archivos": {
+    "R": "FiraCode/FiraCode-Regular.ttf",
+    "B": "FiraCode/FiraCode-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "JetBrains Mono",
+   "categoria": "Monoespaciada",
+   "archivos": {
+    "R": "JetBrainsMono/JetBrainsMono-Regular.ttf",
+    "B": "JetBrainsMono/JetBrainsMono-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "IBM Plex Mono",
+   "categoria": "Monoespaciada",
+   "archivos": {
+    "R": "IBMPlexMono/IBMPlexMono-Regular.ttf",
+    "B": "IBMPlexMono/IBMPlexMono-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Space Mono",
+   "categoria": "Monoespaciada",
+   "archivos": {
+    "R": "SpaceMono/SpaceMono-Regular.ttf",
+    "B": "SpaceMono/SpaceMono-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Inconsolata",
+   "categoria": "Monoespaciada",
+   "archivos": {
+    "R": "Inconsolata/Inconsolata-Regular.ttf",
+    "B": "Inconsolata/Inconsolata-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Ubuntu Mono",
+   "categoria": "Monoespaciada",
+   "archivos": {
+    "R": "UbuntuMono/UbuntuMono-Regular.ttf",
+    "B": "UbuntuMono/UbuntuMono-Bold.ttf"
+   },
+   "licencia": "UFL.txt"
+  },
+  {
+   "familia": "Cinzel",
+   "categoria": "Fantasía y época",
+   "archivos": {
+    "R": "Cinzel/Cinzel-Regular.ttf",
+    "B": "Cinzel/Cinzel-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Cinzel Decorative",
+   "categoria": "Fantasía y época",
+   "archivos": {
+    "R": "CinzelDecorative/CinzelDecorative-Regular.ttf",
+    "B": "CinzelDecorative/CinzelDecorative-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "UnifrakturMaguntia",
+   "categoria": "Fantasía y época",
+   "archivos": {
+    "R": "UnifrakturMaguntia/UnifrakturMaguntia-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Pirata One",
+   "categoria": "Fantasía y época",
+   "archivos": {
+    "R": "PirataOne/PirataOne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Grenze Gotisch",
+   "categoria": "Fantasía y época",
+   "archivos": {
+    "R": "GrenzeGotisch/GrenzeGotisch-Regular.ttf",
+    "B": "GrenzeGotisch/GrenzeGotisch-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "New Rocker",
+   "categoria": "Fantasía y época",
+   "archivos": {
+    "R": "NewRocker/NewRocker-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "MedievalSharp",
+   "categoria": "Fantasía y época",
+   "archivos": {
+    "R": "MedievalSharp/MedievalSharp-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Metamorphous",
+   "categoria": "Fantasía y época",
+   "archivos": {
+    "R": "Metamorphous/Metamorphous-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Uncial Antiqua",
+   "categoria": "Fantasía y época",
+   "archivos": {
+    "R": "UncialAntiqua/UncialAntiqua-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Almendra",
+   "categoria": "Fantasía y época",
+   "archivos": {
+    "R": "Almendra/Almendra-Regular.ttf",
+    "B": "Almendra/Almendra-Bold.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "IM Fell English",
+   "categoria": "Fantasía y época",
+   "archivos": {
+    "R": "IMFellEnglish/IMFellEnglish-Regular.ttf",
+    "I": "IMFellEnglish/IMFellEnglish-Italic.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Fredericka the Great",
+   "categoria": "Fantasía y época",
+   "archivos": {
+    "R": "FrederickatheGreat/FrederickatheGreat-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Rye",
+   "categoria": "Fantasía y época",
+   "archivos": {
+    "R": "Rye/Rye-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Smokum",
+   "categoria": "Fantasía y época",
+   "archivos": {
+    "R": "Smokum/Smokum-Regular.ttf"
+   },
+   "licencia": "LICENSE.txt"
+  },
+  {
+   "familia": "Sancreek",
+   "categoria": "Fantasía y época",
+   "archivos": {
+    "R": "Sancreek/Sancreek-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Ewert",
+   "categoria": "Fantasía y época",
+   "archivos": {
+    "R": "Ewert/Ewert-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Macondo",
+   "categoria": "Fantasía y época",
+   "archivos": {
+    "R": "Macondo/Macondo-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Germania One",
+   "categoria": "Fantasía y época",
+   "archivos": {
+    "R": "GermaniaOne/GermaniaOne-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Aclonica",
+   "categoria": "Fantasía y época",
+   "archivos": {
+    "R": "Aclonica/Aclonica-Regular.ttf"
+   },
+   "licencia": "LICENSE.txt"
+  },
+  {
+   "familia": "Griffy",
+   "categoria": "Fantasía y época",
+   "archivos": {
+    "R": "Griffy/Griffy-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Henny Penny",
+   "categoria": "Fantasía y época",
+   "archivos": {
+    "R": "HennyPenny/HennyPenny-Regular.ttf"
+   },
+   "licencia": "OFL.txt"
+  },
+  {
+   "familia": "Mountains of Christmas",
+   "categoria": "Fantasía y época",
+   "archivos": {
+    "R": "MountainsofChristmas/MountainsofChristmas-Regular.ttf",
+    "B": "MountainsofChristmas/MountainsofChristmas-Bold.ttf"
+   },
+   "licencia": "LICENSE.txt"
+  }
+ ]
+}

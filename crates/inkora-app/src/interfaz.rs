@@ -80,10 +80,12 @@ impl Activa {
             .frame(egui::Frame::NONE.fill(tema::fondo_trabajo(&self.prefs)))
             .show(ui, |ui| self.lienzo_ui(ui));
 
+        self.seguir_color_texto();
         let ctx = ui.ctx().clone();
         self.dialogos(&ctx);
         self.editor_pincel(&ctx);
         self.ventana_referencias(&ctx);
+        self.ventana_fuentes(&ctx);
         #[cfg(windows)]
         let recibidas = self.lapiz.as_ref().map_or(0, |l| l.received());
         #[cfg(not(windows))]
@@ -167,6 +169,7 @@ impl Activa {
                             Some(ImportarCapa),
                             Some(ImportarReferencia),
                             Some(ImportarPinceles),
+                            Some(ImportarFuente),
                             None,
                             Some(ExportarPng),
                             Some(ExportarJpg),
@@ -299,7 +302,7 @@ impl Activa {
                             ],
                         );
                     });
-                    self.items(ui, &[None, Some(CapaPropiedades)]);
+                    self.items(ui, &[None, Some(RasterizarTexto), Some(CapaPropiedades)]);
                 });
                 ui.menu_button("Selección", |ui| {
                     self.items(
@@ -570,6 +573,7 @@ impl Activa {
                         self.opciones_region(ui, true);
                     }
                     Herramienta::Pluma => self.opciones_pluma(ui),
+                    Herramienta::Texto => self.opciones_texto(ui),
                     Herramienta::Mesa => self.opciones_mesa(ui),
                     Herramienta::Degradado => {
                         use inkora_core::fill::TipoDegradado as T;
@@ -873,6 +877,7 @@ impl Activa {
         self.dibujar_extras(&painter, &a_pant);
         self.guias_gesto(&painter, &a_pant);
         self.guias_transformacion(&painter, &a_pant);
+        self.dibujar_texto(&painter, &a_pant, ui.ctx());
         self.aviso(&painter, rect, ui.ctx());
         self.cursor_pincel(ui, &painter, rect, &resp, ppp, &a_pant);
     }

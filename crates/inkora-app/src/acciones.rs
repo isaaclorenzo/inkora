@@ -28,6 +28,7 @@ impl Activa {
             CapaFusionarAbajo => d.active > 0,
             CapaBorrar => d.layers.len() > 1,
             CapaDesagrupar => capa.is_group(),
+            RasterizarTexto => capa.texto.is_some() || l.texto.is_some(),
             QuitarGuias => d.guias.is_some(),
             RepetirFiltro => self.ultimo_filtro.is_some(),
             Niveles | TonoSaturacion | BalanceColor | BrilloContraste | Desaturar | Invertir
@@ -49,6 +50,7 @@ impl Activa {
                 | ImportarCapa
                 | ImportarReferencia
                 | ImportarPinceles
+                | ImportarFuente
                 | ExportarPng
                 | ExportarJpg
                 | Salir
@@ -272,6 +274,13 @@ impl Activa {
                 self.lienzo.transformar_capa(m, t::HIS_VOLTEAR_CAPA);
             }
             CapaPropiedades => self.dialogo = Some(Dialogo::propiedades(&self.lienzo)),
+            RasterizarTexto => {
+                self.lienzo.asentar();
+                let i = self.lienzo.doc.active;
+                if !self.lienzo.rasterizar_texto(i) {
+                    self.lienzo.avisar(t::AV_NO_ES_TEXTO);
+                }
+            }
 
             SelTodo => self.lienzo.seleccionar_todo(),
             SelNada => self.lienzo.deseleccionar(),
@@ -304,7 +313,7 @@ impl Activa {
             Depuracion => self.ver_depuracion = !self.ver_depuracion,
 
             HMover | HMarco | HLazo | HVarita | HPincel | HBorrador | HRelleno | HDegradado
-            | HCuentagotas | HMano | HLupa | HGirar | HPluma | HMesa => {
+            | HCuentagotas | HMano | HLupa | HGirar | HPluma | HMesa | HTexto => {
                 let nueva = match c {
                     HMover => Herramienta::Mover,
                     HMarco => Herramienta::Marco,
@@ -318,6 +327,7 @@ impl Activa {
                     HMano => Herramienta::Mano,
                     HLupa => Herramienta::Lupa,
                     HPluma => Herramienta::Pluma,
+                    HTexto => Herramienta::Texto,
                     HMesa => Herramienta::Mesa,
                     _ => Herramienta::GirarVista,
                 };
@@ -340,7 +350,7 @@ impl Activa {
             Acerca => self.ver_acerca = true,
 
             Abrir | Guardar | GuardarComo | ImportarCapa | ImportarReferencia
-            | ImportarPinceles | ExportarPng | ExportarJpg | Salir => {
+            | ImportarPinceles | ImportarFuente | ExportarPng | ExportarJpg | Salir => {
                 unreachable!("se piden con `pedir`")
             }
         }
@@ -378,6 +388,9 @@ impl Activa {
         }
         if nueva != Herramienta::Lazo {
             self.poligono.clear();
+        }
+        if nueva != Herramienta::Texto {
+            self.lienzo.confirmar_texto();
         }
         let h = &mut self.herramientas;
         if h.activa != nueva {
@@ -429,6 +442,7 @@ impl Activa {
             ImportarCapa => self.importar_capa(),
             ImportarReferencia => self.importar_referencia(),
             ImportarPinceles => self.importar_pinceles(),
+            ImportarFuente => self.importar_fuente(),
             ExportarPng => self.exportar(false),
             ExportarJpg => self.exportar(true),
             Salir => {

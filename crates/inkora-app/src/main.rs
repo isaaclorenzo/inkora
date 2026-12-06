@@ -22,6 +22,7 @@ mod pruebas;
 mod registro;
 mod sistema;
 mod tema;
+mod texto_ui;
 mod textos;
 mod trazados_ui;
 

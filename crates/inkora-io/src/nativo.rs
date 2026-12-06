@@ -17,8 +17,8 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result, anyhow, bail};
 use inkora_core::{
-    BlendMode, Color, Document, Guias, IRect, Layer, LayerId, LayerKind, Mesa, Reference, Tile,
-    TileCoord, TileRef,
+    Alineacion, BlendMode, Color, Document, Guias, IRect, Layer, LayerId, LayerKind, Mesa,
+    Reference, Texto, Tile, TileCoord, TileRef,
 };
 use rayon::prelude::*;
 use rusqlite::{Connection, OpenFlags, params};
@@ -46,7 +46,8 @@ CREATE TABLE IF NOT EXISTS capas(
     bloqueada INTEGER NOT NULL DEFAULT 0,
     recorte INTEGER NOT NULL DEFAULT 0,
     referencia INTEGER NOT NULL DEFAULT 0,
-    etiqueta INTEGER NOT NULL DEFAULT 0
+    etiqueta INTEGER NOT NULL DEFAULT 0,
+    texto TEXT
 );
 CREATE TABLE IF NOT EXISTS referencias(
     orden INTEGER PRIMARY KEY,
@@ -162,6 +163,8 @@ const COLUMNAS_V2: &[(&str, &str)] = &[
     ("recorte", "INTEGER NOT NULL DEFAULT 0"),
     ("referencia", "INTEGER NOT NULL DEFAULT 0"),
     ("etiqueta", "INTEGER NOT NULL DEFAULT 0"),
+    // Capas de texto (añadida sin cambiar de formato: quien no la conoce la ignora).
+    ("texto", "TEXT"),
 ];
 
 fn columnas(c: &Connection, tabla: &str) -> Result<Vec<String>> {
@@ -206,8 +209,8 @@ fn escribir_capas_y_meta(c: &Connection, doc: &Document) -> Result<()> {
     c.execute("DELETE FROM capas", [])?;
     let mut st = c.prepare(
         "INSERT INTO capas(id, orden, nombre, visible, opacidad, fusion, padre, tipo, abierta,
-                           bloqueo_alfa, bloqueada, recorte, referencia, etiqueta)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                           bloqueo_alfa, bloqueada, recorte, referencia, etiqueta, texto)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
     )?;
     for (orden, l) in doc.layers.iter().enumerate() {
         let (tipo, abierta) = match l.kind {
@@ -229,9 +232,80 @@ fn escribir_capas_y_meta(c: &Connection, doc: &Document) -> Result<()> {
             l.clip as i64,
             l.reference as i64,
             l.label as i64,
+            l.texto.as_deref().map(texto_json),
         ])?;
     }
     Ok(())
+}
+
+fn color_json(c: inkora_core::Color) -> serde_json::Value {
+    serde_json::json!([c.r, c.g, c.b, c.a])
+}
+
+fn color_de_json(v: &serde_json::Value, defecto: inkora_core::Color) -> inkora_core::Color {
+    let n = |i: usize| {
+        v.get(i)
+            .and_then(|x| x.as_f64())
+            .map(|x| (x as f32).clamp(0.0, 1.0))
+    };
+    match (n(0), n(1), n(2), n(3)) {
+        (Some(r), Some(g), Some(b), Some(a)) => inkora_core::Color { r, g, b, a },
+        _ => defecto,
+    }
+}
+
+/// El texto de una capa de texto, en JSON.
+fn texto_json(t: &Texto) -> String {
+    serde_json::json!({
+        "contenido": t.contenido,
+        "familia": t.familia,
+        "tam": t.tam,
+        "color": color_json(t.color),
+        "negrita": t.negrita,
+        "cursiva": t.cursiva,
+        "alineacion": t.alineacion.id(),
+        "interlineado": t.interlineado,
+        "espaciado": t.espaciado,
+        "vertical": t.vertical,
+        "caja": t.caja,
+        "x": t.x,
+        "y": t.y,
+        "contorno": t.contorno,
+        "color_contorno": color_json(t.color_contorno),
+    })
+    .to_string()
+}
+
+fn texto_de_json(s: &str) -> Option<Texto> {
+    let v: serde_json::Value = serde_json::from_str(s).ok()?;
+    let d = Texto::default();
+    let num = |k: &str, def: f32| {
+        v[k].as_f64()
+            .map(|x| x as f32)
+            .filter(|x| x.is_finite())
+            .unwrap_or(def)
+    };
+    let si = |k: &str| v[k].as_bool().unwrap_or(false);
+    Some(Texto {
+        contenido: v["contenido"].as_str()?.to_string(),
+        familia: v["familia"].as_str().unwrap_or(&d.familia).to_string(),
+        tam: num("tam", d.tam).clamp(1.0, 4000.0),
+        color: color_de_json(&v["color"], d.color),
+        negrita: si("negrita"),
+        cursiva: si("cursiva"),
+        alineacion: Alineacion::desde_id(v["alineacion"].as_str().unwrap_or("")),
+        interlineado: num("interlineado", d.interlineado),
+        espaciado: num("espaciado", 0.0),
+        vertical: si("vertical"),
+        caja: v["caja"]
+            .as_f64()
+            .map(|x| x as f32)
+            .filter(|x| x.is_finite() && *x > 0.0),
+        x: num("x", 0.0),
+        y: num("y", 0.0),
+        contorno: num("contorno", 0.0).max(0.0),
+        color_contorno: color_de_json(&v["color_contorno"], d.color_contorno),
+    })
 }
 
 fn escribir_referencias(c: &Connection, doc: &Document) -> Result<()> {
@@ -573,6 +647,18 @@ pub fn abrir(ruta: &Path) -> Result<(Document, Guardado)> {
     if doc.layers.is_empty() {
         bail!("el documento no tiene capas");
     }
+    if columnas(&conn, "capas")?.iter().any(|c| c == "texto") {
+        let mut st = conn.prepare("SELECT id, texto FROM capas WHERE texto IS NOT NULL")?;
+        let filas = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+        for f in filas {
+            let (id, json) = f?;
+            if let (Some(&i), Some(t)) = (indice.get(&id), texto_de_json(&json))
+                && !doc.layers[i].is_group()
+            {
+                doc.layers[i].texto = Some(std::sync::Arc::new(t));
+            }
+        }
+    }
     // Un padre que no existe o que no es carpeta se ignora.
     let carpetas: Vec<LayerId> = doc
         .layers
@@ -695,6 +781,7 @@ mod tests {
                 (la.lock_alpha, la.locked, la.clip, la.reference, la.label),
                 (lb.lock_alpha, lb.locked, lb.clip, lb.reference, lb.label)
             );
+            assert_eq!(la.texto, lb.texto);
             assert_eq!(la.grid().len(), lb.grid().len());
             for (c, t) in la.grid().iter() {
                 assert_eq!(Some(&**t), lb.grid().get(*c).map(|t| &**t), "{c:?}");
@@ -880,6 +967,45 @@ mod tests {
         g.guardar(&d, &ruta).unwrap();
         let (d2, _) = abrir(&ruta).unwrap();
         assert!(d2.layers[0].clip);
+        let _ = fs::remove_file(&ruta);
+    }
+
+    #[test]
+    fn guarda_las_capas_de_texto() {
+        let ruta = ruta_unica("texto", "ink");
+        let mut d = Document::new(200, 100, Color::WHITE, "Fondo");
+        let id = d.new_layer_id();
+        let mut l = Layer::raster(id, "¡Pum!");
+        l.texto = Some(std::sync::Arc::new(Texto {
+            contenido: "¡Pum!\n\"comillas\" y \\barras\\ ドン".into(),
+            familia: "Bangers".into(),
+            tam: 72.5,
+            color: Color::rgb(1.0, 0.2, 0.1),
+            negrita: true,
+            cursiva: false,
+            alineacion: Alineacion::Centro,
+            interlineado: 1.1,
+            espaciado: 0.05,
+            vertical: true,
+            caja: Some(300.0),
+            x: 12.5,
+            y: -3.0,
+            contorno: 4.0,
+            color_contorno: Color::WHITE,
+        }));
+        l.grid_mut()
+            .tile_mut(TileCoord::new(0, 0))
+            .set(1, 1, [9, 9, 9, 255]);
+        d.layers.push(l);
+        let mut g = Guardado::new();
+        g.guardar(&d, &ruta).unwrap();
+        let (d2, _) = abrir(&ruta).unwrap();
+        iguales(&d, &d2);
+        // Guardado incremental: quitar el texto también se guarda.
+        d.layers[1].texto = None;
+        g.guardar(&d, &ruta).unwrap();
+        let (d3, _) = abrir(&ruta).unwrap();
+        assert!(d3.layers[1].texto.is_none());
         let _ = fs::remove_file(&ruta);
     }
 

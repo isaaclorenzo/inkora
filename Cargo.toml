@@ -14,6 +14,7 @@ inkora-brush = { path = "crates/inkora-brush" }
 inkora-input = { path = "crates/inkora-input" }
 inkora-render = { path = "crates/inkora-render" }
 inkora-io = { path = "crates/inkora-io" }
+inkora-text = { path = "crates/inkora-text" }
 
 egui = { version = "0.38", default-features = false, features = ["default_fonts"] }
 egui-winit = { version = "0.38", default-features = false, features = ["clipboard", "links"] }

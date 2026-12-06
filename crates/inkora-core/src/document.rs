@@ -49,6 +49,8 @@ pub struct Layer {
     /// Carpeta que la contiene.
     pub parent: Option<LayerId>,
     pub kind: LayerKind,
+    /// Capa de texto: sus píxeles salen de este texto (ver [`crate::texto`]).
+    pub texto: Option<Arc<crate::texto::Texto>>,
     grid: TileGrid,
 }
 
@@ -67,6 +69,7 @@ impl Layer {
             label: 0,
             parent: None,
             kind: LayerKind::Raster,
+            texto: None,
             grid: TileGrid::new(),
         }
     }

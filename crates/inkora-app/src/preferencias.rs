@@ -94,6 +94,13 @@ pub struct Preferencias {
     // Cómic y manga
     pub ver_guias: bool,
     pub panel_comic: bool,
+
+    // Texto
+    pub texto_familia: String,
+    pub texto_tam: f32,
+    /// Familias usadas hace poco (la primera, la última).
+    pub fuentes_recientes: Vec<String>,
+    pub fuentes_favoritas: Vec<String>,
 }
 
 impl Default for Preferencias {
@@ -127,6 +134,10 @@ impl Default for Preferencias {
             muestras: Vec::new(),
             ver_guias: true,
             panel_comic: true,
+            texto_familia: "Comic Neue".into(),
+            texto_tam: 48.0,
+            fuentes_recientes: Vec::new(),
+            fuentes_favoritas: Vec::new(),
         }
     }
 }

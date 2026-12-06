@@ -266,7 +266,9 @@ impl Activa {
     /// imágenes se añaden como capa (con Alt, como referencia) y los pinceles se instalan.
     pub(crate) fn soltar_archivo(&mut self, ruta: &Path) {
         let ext = extension(ruta);
-        if IMAGENES.contains(&ext.as_str()) {
+        if crate::texto_ui::es_fuente(ruta) {
+            self.instalar_fuentes(&[ruta.to_path_buf()]);
+        } else if IMAGENES.contains(&ext.as_str()) {
             if self.mods.alt_key() {
                 self.referencia_desde(ruta);
             } else {
@@ -485,6 +487,16 @@ impl Activa {
                 self.recordar_carpeta(ruta);
             }
             Err(e) => self.error(t::E_IMPORTAR, &e),
+        }
+    }
+
+    pub(crate) fn importar_fuente(&mut self) {
+        let d = self
+            .dialogo_archivo()
+            .add_filter(t::F_FUENTES, &["ttf", "otf", "ttc", "otc"])
+            .add_filter(t::F_TODOS, &["*"]);
+        if let Some(rutas) = d.pick_files() {
+            self.instalar_fuentes(&rutas);
         }
     }
 

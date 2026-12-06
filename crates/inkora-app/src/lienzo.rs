@@ -25,6 +25,9 @@ use rustc_hash::FxHashSet;
 use crate::herramientas::Muestra;
 use crate::textos as t;
 
+mod texto;
+pub use texto::{EdicionTexto, fuentes, poner_fuentes};
+
 struct TrazoVivo {
     trazo: Trazo,
     capa: usize,
@@ -96,6 +99,8 @@ pub struct Lienzo {
     pub titulo: String,
     /// Semilla del siguiente trazo (variaciones distintas en cada uno).
     semilla: u64,
+    /// Texto que se está escribiendo con la herramienta Texto.
+    pub texto: Option<EdicionTexto>,
 }
 
 impl Lienzo {
@@ -130,6 +135,7 @@ impl Lienzo {
             aviso: None,
             titulo: t::SIN_TITULO.to_string(),
             semilla: 1,
+            texto: None,
             trazado_activo: None,
             trazado_abierto: false,
             mesa_activa: None,
@@ -170,6 +176,7 @@ impl Lienzo {
 
     /// Termina lo que esté en curso (trazo o transformación) antes de otra operación.
     pub fn asentar(&mut self) {
+        self.confirmar_texto();
         self.terminar_trazo();
         if self.transformacion.is_some() {
             self.aplicar_transformacion();
@@ -217,7 +224,7 @@ impl Lienzo {
     // ----- Comprobaciones --------------------------------------------------
 
     /// La capa activa admite cambios de píxeles; si no, avisa y devuelve `None`.
-    fn capa_editable(&mut self) -> Option<usize> {
+    fn capa_editable_sin_rasterizar(&mut self) -> Option<usize> {
         let i = self.doc.active;
         let l = self.doc.layers.get(i)?;
         if l.is_group() {
@@ -231,6 +238,16 @@ impl Lienzo {
         if !self.doc.effectively_visible(i) {
             self.avisar(t::AV_OCULTA);
             return None;
+        }
+        Some(i)
+    }
+
+    /// Capa activa si se puede pintar en ella. Una capa de texto se convierte
+    /// antes en píxeles (paso propio del historial), como en Photoshop.
+    fn capa_editable(&mut self) -> Option<usize> {
+        let i = self.capa_editable_sin_rasterizar()?;
+        if self.rasterizar_texto(i) {
+            self.avisar(t::AV_TEXTO_RASTERIZADO);
         }
         Some(i)
     }
@@ -351,6 +368,7 @@ impl Lienzo {
     // ----- Historial -------------------------------------------------------
 
     pub fn deshacer(&mut self) {
+        self.confirmar_texto();
         self.cerrar_extras(t::HIS_EXTRAS);
         if self.ocupado() {
             self.cancelar_transformacion();
@@ -365,6 +383,7 @@ impl Lienzo {
     }
 
     pub fn rehacer(&mut self) {
+        self.confirmar_texto();
         self.cerrar_extras(t::HIS_EXTRAS);
         if self.ocupado() {
             return;
@@ -985,6 +1004,7 @@ impl Lienzo {
             g.set(c, Some(Arc::new(t)));
         }
         l.set_grid(g);
+        l.texto = None;
         // La capa resultante queda con opacidad 100 % y modo normal: ya está aplicado.
         l.opacity = 1.0;
         l.blend = inkora_core::BlendMode::Normal;
@@ -1443,7 +1463,7 @@ impl Lienzo {
             return true;
         }
         self.cancelar_previa();
-        let Some(capa) = self.capa_editable() else {
+        let Some(capa) = self.capa_editable_sin_rasterizar() else {
             return false;
         };
         let grid = self.doc.layers[capa].grid();
@@ -1522,6 +1542,7 @@ impl Lienzo {
             layer: id,
             changes: cambios,
         }];
+        let habia_sel = sel.is_some();
         if let Some(s) = sel {
             let nueva = if es_traslacion_entera(&m) {
                 s.translated(m.tx.round() as i32, m.ty.round() as i32)
@@ -1535,6 +1556,26 @@ impl Lienzo {
             });
             self.doc.selection = nueva;
             self.actualizar_contorno();
+        }
+        // Una capa de texto movida sigue siendo de texto; si se deforma, se
+        // convierte en píxeles.
+        if let Some(texto) = self.doc.layers[capa].texto.clone() {
+            let antes = LayerProps::of(&self.doc.layers[capa]);
+            let mut despues = antes.clone();
+            despues.texto = if es_traslacion_entera(&m) && !habia_sel {
+                texto.transformado(&m).map(Arc::new)
+            } else {
+                None
+            };
+            if despues.texto.is_none() {
+                self.avisar(t::AV_TEXTO_RASTERIZADO);
+            }
+            despues.apply(&mut self.doc.layers[capa]);
+            pasos.push(Edit::Props {
+                layer: id,
+                before: antes,
+                after: despues,
+            });
         }
         self.registrar(t::HIS_TRANSFORMAR, Edit::Group(pasos));
     }
@@ -1601,6 +1642,15 @@ impl Lienzo {
             })
             .collect();
         for (l, g) in self.doc.layers.iter_mut().zip(nuevas) {
+            // El texto sigue al lienzo si no se deforma (recortar, escalar);
+            // si se gira o voltea, la capa pasa a ser de píxeles.
+            l.texto = l.texto.take().and_then(|t| {
+                if identidad {
+                    Some(t)
+                } else {
+                    t.transformado(&m).map(Arc::new)
+                }
+            });
             if let Some(g) = g {
                 l.set_grid(g);
             } else if identidad && !l.is_group() {

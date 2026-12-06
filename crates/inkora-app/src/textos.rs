@@ -254,6 +254,7 @@ pub const PEGADO: &str = "Pegado";
 pub const E_FORMATO: &str = "Inkora no reconoce este tipo de archivo";
 pub const E_PINCELES: &str = "No se pudieron importar algunos pinceles";
 pub const F_PINCELES: &str = "Pinceles (Photoshop, Krita, Clip Studio, GIMP)";
+pub const F_FUENTES: &str = "Fuentes (TTF, OTF)";
 pub const F_TODOS: &str = "Todos los archivos";
 pub const CAT_IMPORTADOS: &str = "Importados";
 pub const AV_EXPORTANDO: &str = "Exportando…";
@@ -286,3 +287,12 @@ pub const GESTOS: &[(&str, &str)] = &[
         "Imágenes como capa (con Alt, como referencia); .ink se abre; pinceles se instalan",
     ),
 ];
+
+// ----- Texto ---------------------------------------------------------------
+pub const CAPA_TEXTO: &str = "Texto";
+pub const HIS_TEXTO: &str = "Texto";
+pub const HIS_EDITAR_TEXTO: &str = "Editar texto";
+pub const HIS_RASTERIZAR: &str = "Rasterizar texto";
+pub const AV_TEXTO_RASTERIZADO: &str = "La capa de texto se ha convertido en píxeles.";
+pub const AV_FUENTES_CARGANDO: &str = "Las fuentes aún se están cargando…";
+pub const AV_NO_ES_TEXTO: &str = "La capa activa no es de texto.";

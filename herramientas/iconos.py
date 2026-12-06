@@ -32,6 +32,8 @@ cursor-click arrows-in arrows-out mask-happy circle-notch hourglass app-window s
 sidebar-simple layout textbox tag bookmark-simple pencil-ruler plus-circle minus-circle
 arrow-bend-down-right rows columns aperture flask snowflake fire drop-half-bottom sun-dim
 arrow-left arrow-right arrow-up-left arrow-up-right arrow-down-left arrow-down-right
+text-align-left text-align-center text-align-right house clock-counter-clockwise grid-nine
+text-b text-italic arrows-out-simple file-dashed
 """.split()
 
 def main():

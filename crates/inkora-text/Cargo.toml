@@ -1,0 +1,15 @@
+[package]
+name = "inkora-text"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Texto de Inkora: fuentes, maquetación y dibujo de capas de texto"
+
+[dependencies]
+inkora-core.workspace = true
+cosmic-text = { version = "0.15", default-features = false, features = ["std", "swash", "fontconfig"] }
+serde_json.workspace = true
+log.workspace = true
+anyhow.workspace = true
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier", "gzip"] }
