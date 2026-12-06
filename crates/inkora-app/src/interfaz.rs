@@ -696,10 +696,24 @@ impl Activa {
             "Ajustes del pincel ({})",
             self.atajos.texto(Comando::EditorPincel)
         ));
+        // En ventanas estrechas los nombres pasan a iconos (con su texto al
+        // pasar el ratón) para que todo quepa en una fila.
+        let compacto = ui.ctx().content_rect().width() < 1360.0;
+        if compacto {
+            ui.spacing_mut().slider_width = 64.0;
+        }
+        let etiqueta = |ui: &mut egui::Ui, icono: &str, texto: &str| {
+            if compacto {
+                ui.label(RichText::new(icono).color(tema::tenue(ui)))
+                    .on_hover_text(texto);
+            } else {
+                ui.label(texto);
+            }
+        };
         let Some(a) = self.herramientas.ajustes_mut(h) else {
             return;
         };
-        ui.label(t::P_TAMANO);
+        etiqueta(ui, ic::ARROWS_OUT, t::P_TAMANO);
         ui.add(
             egui::Slider::new(
                 &mut a.size,
@@ -709,15 +723,15 @@ impl Activa {
             .max_decimals(1)
             .suffix(" px"),
         );
-        ui.label(t::P_OPACIDAD);
+        etiqueta(ui, ic::DROP_HALF, t::P_OPACIDAD);
         porcentaje(ui, &mut a.opacity);
-        ui.label(t::P_FLUJO);
+        etiqueta(ui, ic::DROP, t::P_FLUJO);
         porcentaje(ui, &mut a.flow);
         if a.punta.is_empty() {
-            ui.label(t::P_DUREZA);
+            etiqueta(ui, ic::CIRCLE_HALF, t::P_DUREZA);
             porcentaje(ui, &mut a.hardness);
         }
-        ui.label(t::P_SUAVIZADO);
+        etiqueta(ui, ic::WAVE_SINE, t::P_SUAVIZADO);
         porcentaje(ui, &mut a.smoothing);
         ui.separator();
         ui.toggle_value(

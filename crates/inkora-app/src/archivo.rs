@@ -316,8 +316,12 @@ impl Activa {
                     c.name = nombre_de(ruta);
                     c.set_grid(grid);
                 }
-                self.poner_lienzo(Lienzo::desde(l.doc, None, Guardado::new()));
+                let mut nuevo = Lienzo::desde(l.doc, None, Guardado::new());
+                // El título (y el nombre que propone «Guardar») es el de la imagen.
+                nuevo.titulo = nombre_de(ruta);
+                self.poner_lienzo(nuevo);
                 self.recordar_carpeta(ruta);
+                log::info!("Imagen abierta como documento: {}", ruta.display());
             }
             Err(e) => self.error(t::E_ABRIR, &e),
         }
