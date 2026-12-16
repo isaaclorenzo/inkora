@@ -2,7 +2,7 @@ name: Compilar
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'codex/inkora-texto-y-firma']
     tags: ['v*']
   pull_request:
     branches: [main]
@@ -73,6 +73,19 @@ jobs:
 
       - name: Pruebas
         run: cargo test --locked --release --workspace
+
+      - name: Probar los comandos y las herramientas en la interfaz de Windows
+        shell: pwsh
+        run: |
+          $env:APPDATA = "$env:RUNNER_TEMP\roaming-auto"
+          $env:LOCALAPPDATA = "$env:RUNNER_TEMP\local-auto"
+          $env:INKORA_AUTOPRUEBA = "1"
+          $p = Start-Process target/release/inkora.exe -PassThru
+          $null = $p.Handle
+          if (!$p.WaitForExit(300000)) { throw 'Tiempo de prueba agotado' }
+          $log = "$env:LOCALAPPDATA\Inkora\inkora.log"
+          Get-Content $log -Tail 18
+          if ($p.ExitCode -ne 0) { throw "Error de interfaz $($p.ExitCode)" }
 
   publicar:
     needs: windows
