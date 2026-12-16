@@ -85,6 +85,10 @@ impl Autoguardado {
     /// habrá que volver a comprobarlo.
     fn quizas(&mut self, l: &Lienzo) -> Option<Instant> {
         self.recoger();
+        if !l.modificado && l.version != self.version {
+            self.descartar();
+            self.reiniciar(l.version);
+        }
         if l.version == self.version || !l.modificado {
             return None;
         }
@@ -207,6 +211,9 @@ impl Activa {
             return;
         };
         self.interrumpir();
+        if let Some((i, antes)) = self.props_pendientes.take() {
+            self.lienzo.registrar_props(i, antes);
+        }
         match a {
             Accion::Nuevo => self.abrir_nuevo(),
             Accion::Crear(ancho, alto, transparente) => {
@@ -275,8 +282,7 @@ impl Activa {
                     Lienzo::desde(doc, Some(ruta.to_path_buf()), guardado)
                 };
                 if recuperado {
-                    l.modificado = true;
-                    l.version = 1;
+                    l.marcar_recuperado();
                     inkora_io::borrar_recuperacion(ruta);
                 }
                 self.auto.descartar();
@@ -319,7 +325,7 @@ impl Activa {
                     inicio.elapsed().as_secs_f64() * 1000.0
                 );
                 l.ruta = Some(ruta);
-                l.modificado = false;
+                l.marcar_guardado();
                 let v = l.version;
                 self.auto.descartar();
                 self.auto.reiniciar(v);

@@ -10,6 +10,24 @@ pub const PANEL_OSCURO: Color32 = Color32::from_gray(32);
 pub const ACENTO: Color32 = Color32::from_rgb(122, 140, 255);
 
 pub fn aplicar(ctx: &egui::Context) {
+    // El selector RGB de egui utiliza el símbolo de portapapeles.
+    #[cfg(windows)]
+    if let Some(windows) = std::env::var_os("SystemRoot")
+        && let Ok(datos) =
+            std::fs::read(std::path::PathBuf::from(windows).join("Fonts/seguisym.ttf"))
+    {
+        let mut fuentes = egui::FontDefinitions::default();
+        let nombre = "Segoe UI Symbol".to_owned();
+        fuentes
+            .font_data
+            .insert(nombre.clone(), egui::FontData::from_owned(datos).into());
+        fuentes
+            .families
+            .entry(egui::FontFamily::Proportional)
+            .or_default()
+            .push(nombre);
+        ctx.set_fonts(fuentes);
+    }
     let mut v = Visuals::dark();
     v.panel_fill = PANEL;
     v.window_fill = PANEL;

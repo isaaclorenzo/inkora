@@ -190,12 +190,15 @@ impl Edit {
 }
 
 pub struct Entry {
+    revision: u64,
     pub name: String,
     pub edit: Edit,
     bytes: usize,
 }
 
 pub struct History {
+    ultima_revision: u64,
+    revision_base: u64,
     undo: VecDeque<Entry>,
     redo: Vec<Entry>,
     bytes: usize,
@@ -214,6 +217,8 @@ impl Default for History {
 impl History {
     pub fn new(budget: usize, max_steps: usize) -> Self {
         Self {
+            ultima_revision: 0,
+            revision_base: 0,
             undo: VecDeque::new(),
             redo: Vec::new(),
             bytes: 0,
@@ -229,7 +234,9 @@ impl History {
         }
         let bytes = edit.bytes();
         self.bytes += bytes;
+        self.ultima_revision += 1;
         self.undo.push_back(Entry {
+            revision: self.ultima_revision,
             name: name.into(),
             edit,
             bytes,
@@ -237,6 +244,7 @@ impl History {
         while self.undo.len() > 1 && (self.bytes > self.budget || self.undo.len() > self.max_steps)
         {
             if let Some(e) = self.undo.pop_front() {
+                self.revision_base = e.revision;
                 self.bytes -= e.bytes;
             }
         }
@@ -254,6 +262,12 @@ impl History {
         let a = e.edit.apply(doc, true);
         self.undo.push_back(e);
         Some(a)
+    }
+
+    /// Identidad del estado actual. Se conserva al deshacer y rehacer,
+    /// incluso si se podan pasos o se edita desde un punto anterior.
+    pub fn revision(&self) -> u64 {
+        self.undo.back().map_or(self.revision_base, |e| e.revision)
     }
 
     pub fn can_undo(&self) -> bool {
@@ -277,6 +291,7 @@ impl History {
     }
 
     pub fn clear(&mut self) {
+        self.revision_base = self.revision();
         self.undo.clear();
         self.redo.clear();
         self.bytes = 0;

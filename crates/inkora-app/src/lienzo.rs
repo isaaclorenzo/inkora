@@ -43,6 +43,7 @@ pub struct Lienzo {
     subidos: FxHashSet<TileCoord>,
     /// Hay cambios sin guardar.
     pub modificado: bool,
+    revision_guardada: Option<u64>,
     /// Aumenta con cada cambio (para el autoguardado).
     pub version: u64,
     /// Número de capa para el nombre de la siguiente.
@@ -76,6 +77,7 @@ impl Lienzo {
             sucios,
             subidos: FxHashSet::default(),
             modificado: false,
+            revision_guardada: Some(0),
             version: 0,
             siguiente_capa,
             reiniciar_gpu: true,
@@ -85,8 +87,18 @@ impl Lienzo {
     }
 
     fn cambio(&mut self) {
-        self.modificado = true;
+        self.modificado = Some(self.historial.revision()) != self.revision_guardada;
         self.version += 1;
+    }
+
+    pub fn marcar_guardado(&mut self) {
+        self.revision_guardada = Some(self.historial.revision());
+        self.modificado = false;
+    }
+
+    pub fn marcar_recuperado(&mut self) {
+        self.revision_guardada = None;
+        self.cambio();
     }
 
     /// Nombre del documento para el título y los diálogos.
@@ -552,6 +564,28 @@ impl egui_wgpu::CallbackTrait for PintarLienzo {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cambios_pendientes_respetan_el_punto_de_guardado() {
+        let mut l = Lienzo::nuevo(64, 64, Color::WHITE);
+        l.nueva_capa();
+        l.deshacer();
+        assert!(!l.modificado);
+        l.rehacer();
+        assert!(l.modificado);
+        l.marcar_guardado();
+        l.historial.max_steps = 1;
+        l.nueva_capa();
+        l.deshacer();
+        assert!(!l.modificado);
+        l.duplicar_capa();
+        assert!(l.modificado);
+        l.deshacer();
+        l.marcar_recuperado();
+        l.nueva_capa();
+        l.deshacer();
+        assert!(l.modificado);
+    }
 
     #[test]
     fn simetria_en_un_solo_paso_de_historial() {

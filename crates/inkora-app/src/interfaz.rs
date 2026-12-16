@@ -326,6 +326,7 @@ impl Activa {
     }
 
     fn panel_color(&mut self, ui: &mut egui::Ui) {
+        ui.spacing_mut().slider_width = ui.available_width().clamp(120.0, 230.0);
         let mut c = a_color32(self.herramientas.color);
         if egui::widgets::color_picker::color_picker_color32(
             ui,
@@ -344,6 +345,10 @@ impl Activa {
             }
             if !r.has_focus() {
                 self.hex = self.herramientas.color.to_hex();
+            }
+            if ui.small_button(t::COLOR_COPIAR).clicked() {
+                ui.ctx()
+                    .copy_text(format!("#{}", self.herramientas.color.to_hex()));
             }
         });
         if !self.herramientas.recientes.is_empty() {
