@@ -10,3 +10,6 @@ description = "Motor de pincel de Inkora"
 inkora-core.workspace = true
 rustc-hash.workspace = true
 rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+image.workspace = true

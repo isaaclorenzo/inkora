@@ -1,13 +1,11 @@
 //! Exportación a PNG/JPG, miniatura e importación de imágenes.
 
-use std::sync::Arc;
-
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::PngEncoder;
 use image::{ExtendedColorType, ImageEncoder};
 use inkora_core::compose::mul255;
-use inkora_core::{Document, TILE, Tile, TileCoord, TileGrid};
+use inkora_core::{Document, TileCoord, TileGrid};
 use rayon::prelude::*;
 use std::path::Path;
 
@@ -36,6 +34,41 @@ pub fn exportar_png(doc: &Document, ruta: &Path) -> Result<()> {
         PngEncoder::new(w).write_image(&buf, doc.width, doc.height, ExtendedColorType::Rgba8)?;
         Ok(())
     })
+}
+
+/// Exporta zonas del documento (mesas de trabajo) a PNG, cada una en su
+/// archivo. Se compone una sola vez.
+pub fn exportar_regiones(
+    doc: &Document,
+    zonas: &[(inkora_core::IRect, std::path::PathBuf)],
+) -> Result<usize> {
+    comprobar_tamano(doc)?;
+    let mut buf = componer(doc, doc.background.to_premul());
+    despremultiplicar(&mut buf);
+    let (w, h) = (doc.width as i32, doc.height as i32);
+    let mut escritas = 0;
+    for (r, ruta) in zonas {
+        let r = r.intersect(&inkora_core::IRect::new(0, 0, w, h));
+        if r.width() <= 0 || r.height() <= 0 {
+            continue;
+        }
+        let mut sub = Vec::with_capacity((r.width() * r.height() * 4) as usize);
+        for y in r.y0..r.y1 {
+            let a = ((y * w + r.x0) * 4) as usize;
+            sub.extend_from_slice(&buf[a..a + (r.width() * 4) as usize]);
+        }
+        escribir_atomico(ruta, |wr| {
+            PngEncoder::new(wr).write_image(
+                &sub,
+                r.width() as u32,
+                r.height() as u32,
+                ExtendedColorType::Rgba8,
+            )?;
+            Ok(())
+        })?;
+        escritas += 1;
+    }
+    Ok(escritas)
 }
 
 /// Exporta el documento a JPG (calidad 92). Lo transparente se aplana sobre
@@ -116,42 +149,66 @@ pub(crate) fn miniatura_png(doc: &Document) -> Result<Vec<u8>> {
     Ok(png)
 }
 
-/// Lee un PNG o JPG, lo premultiplica y lo trocea en tiles (los tiles
-/// totalmente transparentes se omiten). Devuelve `(ancho, alto, tiles)`.
-pub fn importar_imagen(ruta: &Path) -> Result<(u32, u32, TileGrid)> {
-    let img = image::open(ruta)?.into_rgba8();
-    let (ancho, alto) = (img.width(), img.height());
-    let w = ancho as usize;
-    let h = alto as usize;
-    let t = TILE as usize;
-    let crudo = img.as_raw();
+/// Lee una imagen (PNG, JPG, WebP, BMP, GIF, TIFF) como RGBA8 sin
+/// premultiplicar.
+pub fn leer_rgba(ruta: &Path) -> Result<(u32, u32, Vec<u8>)> {
+    let img = image::open(ruta)
+        .with_context(|| format!("no se pudo leer la imagen {}", ruta.display()))?
+        .into_rgba8();
+    Ok((img.width(), img.height(), img.into_raw()))
+}
+
+/// Decodifica una imagen en memoria como RGBA8 sin premultiplicar.
+pub fn decodificar_rgba(datos: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
+    let img = image::load_from_memory(datos)
+        .context("formato de imagen no reconocido")?
+        .into_rgba8();
+    Ok((img.width(), img.height(), img.into_raw()))
+}
+
+/// Codifica RGBA8 sin premultiplicar como PNG.
+pub fn png_rgba(w: u32, h: u32, rgba: &[u8]) -> Result<Vec<u8>> {
+    let mut png = Vec::new();
+    PngEncoder::new(&mut png).write_image(rgba, w, h, ExtendedColorType::Rgba8)?;
+    Ok(png)
+}
+
+/// Premultiplica RGBA8 y lo trocea en tiles a partir de (`ox`, `oy`) (los
+/// tiles totalmente transparentes se omiten).
+pub fn rgba_a_tiles(w: u32, h: u32, crudo: &[u8], ox: i32, oy: i32) -> TileGrid {
+    let w = w as usize;
+    let h = h as usize;
     let mut grid = TileGrid::new();
-    for ty in 0..h.div_ceil(t) {
-        for tx in 0..w.div_ceil(t) {
-            let mut tile = Tile::transparent();
-            let mut hay = false;
-            for y in 0..t.min(h - ty * t) {
-                for x in 0..t.min(w - tx * t) {
-                    let o = ((ty * t + y) * w + tx * t + x) * 4;
-                    let a = crudo[o + 3] as u32;
-                    if a == 0 {
-                        continue;
-                    }
-                    tile.px[y * t + x] = [
-                        mul255(crudo[o] as u32, a) as u8,
-                        mul255(crudo[o + 1] as u32, a) as u8,
-                        mul255(crudo[o + 2] as u32, a) as u8,
-                        a as u8,
-                    ];
-                    hay = true;
-                }
+    for y in 0..h {
+        for x in 0..w {
+            let o = (y * w + x) * 4;
+            let a = crudo[o + 3] as u32;
+            if a == 0 {
+                continue;
             }
-            if hay {
-                grid.set(TileCoord::new(tx as i32, ty as i32), Some(Arc::new(tile)));
-            }
+            let (px, py) = (ox + x as i32, oy + y as i32);
+            let c = TileCoord::of_pixel(px, py);
+            let (tx, ty) = c.origin();
+            grid.tile_mut(c).set(
+                px - tx,
+                py - ty,
+                [
+                    mul255(crudo[o] as u32, a) as u8,
+                    mul255(crudo[o + 1] as u32, a) as u8,
+                    mul255(crudo[o + 2] as u32, a) as u8,
+                    a as u8,
+                ],
+            );
         }
     }
-    Ok((ancho, alto, grid))
+    grid
+}
+
+/// Lee una imagen, la premultiplica y la trocea en tiles. Devuelve
+/// `(ancho, alto, tiles)`.
+pub fn importar_imagen(ruta: &Path) -> Result<(u32, u32, TileGrid)> {
+    let (w, h, crudo) = leer_rgba(ruta)?;
+    Ok((w, h, rgba_a_tiles(w, h, &crudo, 0, 0)))
 }
 
 #[cfg(test)]

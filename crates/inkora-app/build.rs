@@ -3,6 +3,7 @@ use std::path::PathBuf;
 fn main() {
     println!("cargo:rerun-if-changed=inkora.rc");
     println!("cargo:rerun-if-changed=../../assets/inkora.ico");
+    println!("cargo:rerun-if-changed=../../assets/inkora_documento.ico");
     println!("cargo:rerun-if-changed=../../assets/inkora.manifest");
 
     let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();

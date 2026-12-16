@@ -1,7 +1,7 @@
 //! De muestras del lápiz a estampaciones (dabs).
 
 use crate::curve::PressureCurve;
-use crate::settings::BrushSettings;
+use crate::settings::{BrushSettings, ModoAngulo};
 
 /// Muestra de entrada en coordenadas del documento.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -10,6 +10,27 @@ pub struct InputPoint {
     pub y: f32,
     /// Presión ya en 0..=1, sin curva aplicada.
     pub pressure: f32,
+    /// Inclinación en grados (−90..=90).
+    pub tilt_x: f32,
+    pub tilt_y: f32,
+    /// Giro del lápiz en grados.
+    pub rotation: f32,
+    /// Segundos (cualquier origen), para la velocidad.
+    pub time: f64,
+}
+
+impl InputPoint {
+    pub fn new(x: f32, y: f32, pressure: f32) -> Self {
+        Self {
+            x,
+            y,
+            pressure,
+            tilt_x: 0.0,
+            tilt_y: 0.0,
+            rotation: 0.0,
+            time: 0.0,
+        }
+    }
 }
 
 /// Una estampación del pincel.
@@ -21,6 +42,36 @@ pub struct Dab {
     /// Opacidad máxima que puede alcanzar el trazo bajo esta estampación.
     pub opacity: f32,
     pub flow: f32,
+    /// Radianes.
+    pub angle: f32,
+    /// Proporción de la punta (1 = circular).
+    pub roundness: f32,
+    /// Dureza de la punta redonda.
+    pub hardness: f32,
+    /// Cuadro de una punta con varias imágenes.
+    pub frame: u32,
+    pub reflejada: bool,
+    /// Variación de tono (grados), saturación y valor (−1..=1).
+    pub hsv: [f32; 3],
+}
+
+impl Dab {
+    /// Estampación redonda sencilla (pruebas y herramientas internas).
+    pub fn redonda(x: f32, y: f32, radius: f32, opacity: f32, flow: f32) -> Self {
+        Self {
+            x,
+            y,
+            radius,
+            opacity,
+            flow,
+            angle: 0.0,
+            roundness: 1.0,
+            hardness: 1.0,
+            frame: 0,
+            reflejada: false,
+            hsv: [0.0; 3],
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -28,32 +79,125 @@ struct P {
     x: f32,
     y: f32,
     p: f32,
+    tx: f32,
+    ty: f32,
+    rot: f32,
+}
+
+impl P {
+    fn lerp(a: P, b: P, t: f32) -> P {
+        P {
+            x: a.x + (b.x - a.x) * t,
+            y: a.y + (b.y - a.y) * t,
+            p: a.p + (b.p - a.p) * t,
+            tx: a.tx + (b.tx - a.tx) * t,
+            ty: a.ty + (b.ty - a.ty) * t,
+            rot: a.rot + (b.rot - a.rot) * t,
+        }
+    }
+}
+
+/// Generador aleatorio pequeño y determinista (xorshift).
+#[derive(Clone, Debug)]
+pub struct Azar(u64);
+
+impl Azar {
+    pub fn new(semilla: u64) -> Self {
+        Self(semilla.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1)
+    }
+
+    /// 0..1
+    pub fn f(&mut self) -> f32 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 40) as f32 / (1u64 << 24) as f32
+    }
+
+    /// −1..1
+    pub fn s(&mut self) -> f32 {
+        self.f() * 2.0 - 1.0
+    }
 }
 
 pub struct StrokeEngine {
     pub settings: BrushSettings,
     curve: PressureCurve,
-    /// Posición suavizada actual.
-    smooth: Option<P>,
+    /// Última muestra recibida (el estabilizador va antes, en el trazo).
     last_raw: Option<P>,
     /// Últimos puntos de control de la curva Catmull-Rom.
     ctrl: Vec<P>,
     /// Distancia que falta para la siguiente estampación.
     to_next: f32,
     dabs: usize,
+    azar: Azar,
+    /// Posición de la última estampación (para el ángulo por dirección).
+    ultimo: Option<(f32, f32)>,
+    direccion: f32,
+    /// Distancia recorrida en el trazo.
+    recorrido: f32,
+    /// Velocidad suavizada en píxeles por segundo.
+    velocidad: f32,
+    ultimo_tiempo: Option<(f64, f32, f32)>,
+    /// Número de cuadros de la punta (para elegirlos al azar).
+    pub cuadros: u32,
+    /// Longitud total del trazo, cuando se conoce (salida afilada).
+    pub longitud_total: Option<f32>,
+    /// Semilla del ruido del borde irregular.
+    semilla_ruido: u32,
+    /// Primera estampación de un pincel que sigue la dirección: espera a
+    /// saber hacia dónde va el trazo (si no, sale atravesada).
+    pendiente: Option<P>,
+}
+
+/// Ruido de valor en una dimensión (−1..1), suave y repetible.
+fn ruido1(x: f32, semilla: u32) -> f32 {
+    fn h(i: i32, s: u32) -> f32 {
+        let mut v = (i as u32).wrapping_mul(0x9E37_79B1) ^ s.wrapping_mul(0x85EB_CA6B);
+        v ^= v >> 15;
+        v = v.wrapping_mul(0x2C1B_3C6D);
+        v ^= v >> 12;
+        v = v.wrapping_mul(0x297A_2D39);
+        v ^= v >> 15;
+        (v >> 8) as f32 / (1u32 << 23) as f32 - 1.0
+    }
+    let i = x.floor();
+    let f = x - i;
+    let t = f * f * (3.0 - 2.0 * f);
+    let a = h(i as i32, semilla);
+    let b = h(i as i32 + 1, semilla);
+    a + (b - a) * t
 }
 
 impl StrokeEngine {
     pub fn new(settings: BrushSettings, curve: PressureCurve) -> Self {
+        Self::con_semilla(settings, curve, 0x1234_5678)
+    }
+
+    pub fn con_semilla(settings: BrushSettings, curve: PressureCurve, semilla: u64) -> Self {
         Self {
             settings,
             curve,
-            smooth: None,
             last_raw: None,
             ctrl: Vec::with_capacity(4),
             to_next: 0.0,
             dabs: 0,
+            azar: Azar::new(semilla),
+            ultimo: None,
+            direccion: 0.0,
+            recorrido: 0.0,
+            velocidad: 0.0,
+            ultimo_tiempo: None,
+            cuadros: 1,
+            longitud_total: None,
+            semilla_ruido: (semilla ^ (semilla >> 32)) as u32,
+            pendiente: None,
         }
+    }
+
+    /// Distancia recorrida hasta ahora por el trazo.
+    pub fn recorrido(&self) -> f32 {
+        self.recorrido
     }
 
     /// Número de estampaciones emitidas en este trazo.
@@ -61,68 +205,65 @@ impl StrokeEngine {
         self.dabs
     }
 
-    pub fn begin(&mut self, ip: InputPoint, out: &mut Vec<Dab>) {
-        let p = P {
+    fn p_de(ip: InputPoint) -> P {
+        P {
             x: ip.x,
             y: ip.y,
             p: ip.pressure,
-        };
-        self.smooth = Some(p);
+            tx: ip.tilt_x,
+            ty: ip.tilt_y,
+            rot: ip.rotation,
+        }
+    }
+
+    pub fn begin(&mut self, ip: InputPoint, out: &mut Vec<Dab>) {
+        let p = Self::p_de(ip);
         self.last_raw = Some(p);
         self.ctrl.clear();
         self.ctrl.push(p);
         self.ctrl.push(p);
         self.dabs = 0;
+        self.ultimo = None;
+        self.recorrido = 0.0;
+        self.velocidad = 0.0;
+        self.ultimo_tiempo = Some((ip.time, ip.x, ip.y));
+        self.pendiente = None;
         // La primera estampación cae justo donde toca el lápiz.
         self.emit(p, out);
         self.to_next = self.spacing(p.p);
     }
 
     pub fn add(&mut self, ip: InputPoint, out: &mut Vec<Dab>) {
-        let raw = P {
-            x: ip.x,
-            y: ip.y,
-            p: ip.pressure,
-        };
+        self.medir_velocidad(&ip);
+        let raw = Self::p_de(ip);
         self.last_raw = Some(raw);
-        let p = self.smoothed(raw);
-        self.push_ctrl(p, out);
+        self.push_ctrl(raw, out);
     }
 
-    /// Termina el trazo: alcanza la posición real del lápiz y vacía la curva.
-    pub fn end(&mut self, out: &mut Vec<Dab>) {
-        if let (Some(s), Some(r)) = (self.smooth, self.last_raw) {
-            // Recupera el retraso del suavizado en pocos pasos.
-            let pasos = 4;
-            for k in 1..=pasos {
-                let t = k as f32 / pasos as f32;
-                let p = P {
-                    x: s.x + (r.x - s.x) * t,
-                    y: s.y + (r.y - s.y) * t,
-                    p: s.p + (r.p - s.p) * t,
-                };
-                self.push_ctrl(p, out);
+    fn medir_velocidad(&mut self, ip: &InputPoint) {
+        if let Some((t0, x0, y0)) = self.ultimo_tiempo {
+            let dt = (ip.time - t0) as f32;
+            if dt > 1e-4 {
+                let d = ((ip.x - x0).powi(2) + (ip.y - y0).powi(2)).sqrt();
+                let v = d / dt;
+                self.velocidad += (v - self.velocidad) * 0.3;
+                self.ultimo_tiempo = Some((ip.time, ip.x, ip.y));
             }
         }
+    }
+
+    /// Termina el trazo: vacía la curva.
+    pub fn end(&mut self, out: &mut Vec<Dab>) {
         if let Some(&last) = self.ctrl.last() {
             self.push_ctrl(last, out);
             self.push_ctrl(last, out);
         }
-        self.smooth = None;
+        // Un toque sin moverse: la estampación pendiente sale con el ángulo base.
+        if let Some(p0) = self.pendiente.take() {
+            self.estampar(p0, out);
+        }
         self.last_raw = None;
         self.ctrl.clear();
-    }
-
-    fn smoothed(&mut self, raw: P) -> P {
-        let k = 1.0 - 0.94 * self.settings.smoothing.clamp(0.0, 1.0);
-        let s = self.smooth.unwrap_or(raw);
-        let n = P {
-            x: s.x + (raw.x - s.x) * k,
-            y: s.y + (raw.y - s.y) * k,
-            p: s.p + (raw.p - s.p) * k.max(0.5),
-        };
-        self.smooth = Some(n);
-        n
     }
 
     fn push_ctrl(&mut self, p: P, out: &mut Vec<Dab>) {
@@ -151,11 +292,9 @@ impl StrokeEngine {
         for k in 1..=pasos {
             let t = k as f32 / pasos as f32;
             let (x, y) = catmull_rom(p0, p1, p2, p3, t);
-            let cur = P {
-                x,
-                y,
-                p: p1.p + (p2.p - p1.p) * t,
-            };
+            let mut cur = P::lerp(p1, p2, t);
+            cur.x = x;
+            cur.y = y;
             self.walk(prev, cur, out);
             prev = cur;
         }
@@ -172,29 +311,50 @@ impl StrokeEngine {
             let resto = len - pos;
             if self.to_next > resto {
                 self.to_next -= resto;
+                self.recorrido += resto;
                 return;
             }
             pos += self.to_next;
-            let t = pos / len;
-            let p = P {
-                x: a.x + (b.x - a.x) * t,
-                y: a.y + (b.y - a.y) * t,
-                p: a.p + (b.p - a.p) * t,
-            };
+            self.recorrido += self.to_next;
+            let p = P::lerp(a, b, pos / len);
             self.emit(p, out);
             self.to_next = self.spacing(p.p);
         }
     }
 
-    fn diameter(&self, raw_pressure: f32) -> f32 {
+    /// Factor de tamaño por presión, velocidad y entrada afilada.
+    fn factor_tamano(&self, raw_pressure: f32) -> f32 {
         let s = &self.settings;
         let pr = self.curve.eval(raw_pressure);
-        let f = if s.size_pressure {
+        let mut f = if s.size_pressure {
             s.min_size + (1.0 - s.min_size) * pr
         } else {
             1.0
         };
-        (s.size * f).max(BrushSettings::SIZE_MIN)
+        if s.velocidad_tamano != 0.0 {
+            let v = (self.velocidad / 2500.0).clamp(0.0, 1.0);
+            f *= (1.0 - s.velocidad_tamano.clamp(-1.0, 1.0) * v * 0.8).max(0.05);
+        }
+        let mut entrada = s.entrada;
+        if let Some(total) = self.longitud_total {
+            // En trazos cortos la entrada y la salida se reparten el largo.
+            if s.salida > 0.0 {
+                let salida = s.salida.min(total * 0.5);
+                let resto = (total - self.recorrido).max(0.0);
+                let t = (resto / salida.max(1e-3)).clamp(0.0, 1.0);
+                f *= 0.08 + 0.92 * t * t * (3.0 - 2.0 * t);
+            }
+            entrada = entrada.min(total * 0.5);
+        }
+        if entrada > 0.0 {
+            let t = (self.recorrido / entrada).clamp(0.0, 1.0);
+            f *= 0.15 + 0.85 * t * t * (3.0 - 2.0 * t);
+        }
+        f
+    }
+
+    fn diameter(&self, raw_pressure: f32) -> f32 {
+        (self.settings.size * self.factor_tamano(raw_pressure)).max(BrushSettings::SIZE_MIN)
     }
 
     fn spacing(&self, raw_pressure: f32) -> f32 {
@@ -202,21 +362,137 @@ impl StrokeEngine {
     }
 
     fn emit(&mut self, p: P, out: &mut Vec<Dab>) {
-        let s = &self.settings;
+        if self.settings.angulo_modo == ModoAngulo::Direccion {
+            let Some((ux, uy)) = self.ultimo else {
+                self.pendiente = Some(p);
+                self.ultimo = Some((p.x, p.y));
+                return;
+            };
+            let (dx, dy) = (p.x - ux, p.y - uy);
+            if dx * dx + dy * dy <= 0.25 {
+                if self.pendiente.is_some() {
+                    return;
+                }
+            } else {
+                self.direccion = dy.atan2(dx);
+                self.ultimo = Some((p.x, p.y));
+                if let Some(p0) = self.pendiente.take() {
+                    self.estampar(p0, out);
+                }
+            }
+        } else {
+            if let Some((ux, uy)) = self.ultimo {
+                let (dx, dy) = (p.x - ux, p.y - uy);
+                if dx * dx + dy * dy > 0.25 {
+                    self.direccion = dy.atan2(dx);
+                }
+            }
+            self.ultimo = Some((p.x, p.y));
+        }
+        self.estampar(p, out);
+    }
+
+    /// Una estampación (o varias, con dispersión) en `p` con la dirección actual.
+    fn estampar(&mut self, p: P, out: &mut Vec<Dab>) {
+        let s = self.settings.clone();
         let pr = self.curve.eval(p.p);
-        let opacity = s.opacity * if s.opacity_pressure { pr } else { 1.0 };
-        let flow = s.flow * if s.flow_pressure { pr } else { 1.0 };
+        let mut opacity = s.opacity * if s.opacity_pressure { pr } else { 1.0 };
+        let mut flow = s.flow * if s.flow_pressure { pr } else { 1.0 };
+        let mut diametro = self.diameter(p.p);
+        if s.agotamiento > 0.0 {
+            // La carga dura unas 14 veces el diámetro (más un poco); luego
+            // queda un resto que deja el trazo seco y entrecortado.
+            let largo = s.size * 14.0 + 100.0;
+            let t = (self.recorrido / largo).clamp(0.0, 1.0);
+            let gasto = s.agotamiento.clamp(0.0, 1.0) * t * t * (3.0 - 2.0 * t);
+            flow *= 1.0 - 0.85 * gasto;
+            opacity *= 1.0 - 0.5 * gasto;
+            diametro *= 1.0 - 0.25 * gasto;
+        }
+        if s.rugosidad > 0.0 {
+            // Dos octavas de ruido a lo largo del trazo: ondulación amplia
+            // y temblor fino del borde.
+            let r = s.rugosidad.clamp(0.0, 1.0);
+            let paso = (s.size * 0.9).max(2.0);
+            let u = self.recorrido / paso;
+            let n = ruido1(u, self.semilla_ruido) * 0.7
+                + ruido1(u * 4.3 + 17.0, self.semilla_ruido) * 0.3;
+            diametro *= (1.0 + n * 0.45 * r).max(0.2);
+            flow *= 1.0 - 0.3 * r * (0.5 + 0.5 * ruido1(u * 2.1 + 5.0, self.semilla_ruido));
+        }
         if opacity <= 0.0 || flow <= 0.0 {
             return;
         }
-        out.push(Dab {
-            x: p.x,
-            y: p.y,
-            radius: self.diameter(p.p) * 0.5,
-            opacity,
-            flow,
-        });
-        self.dabs += 1;
+        let base_angulo = match s.angulo_modo {
+            ModoAngulo::Fijo => 0.0,
+            ModoAngulo::Direccion => self.direccion,
+            ModoAngulo::Inclinacion => {
+                if p.tx.abs() + p.ty.abs() > 0.5 {
+                    p.ty.atan2(p.tx)
+                } else {
+                    0.0
+                }
+            }
+            ModoAngulo::GiroLapiz => p.rot.to_radians(),
+            ModoAngulo::Aleatorio => self.azar.f() * std::f32::consts::TAU,
+        } + s.angulo.to_radians();
+        let hardness = if s.hardness_pressure {
+            (s.hardness * (0.3 + 0.7 * pr)).clamp(0.0, 1.0)
+        } else {
+            s.hardness
+        };
+        let n = s.cantidad.max(1);
+        let dinamicas = s.tiene_dinamicas();
+        let color = s.jitter_tono > 0.0 || s.jitter_saturacion > 0.0 || s.jitter_valor > 0.0;
+        for _ in 0..n {
+            let (mut x, mut y, mut r, mut op, mut ang) =
+                (p.x, p.y, diametro * 0.5, opacity, base_angulo);
+            if dinamicas {
+                if s.jitter_tamano > 0.0 {
+                    r *= (1.0 - s.jitter_tamano * self.azar.f()).max(0.05);
+                }
+                if s.jitter_angulo > 0.0 {
+                    ang += self.azar.s() * s.jitter_angulo * std::f32::consts::PI;
+                }
+                if s.jitter_opacidad > 0.0 {
+                    op *= 1.0 - s.jitter_opacidad * self.azar.f();
+                }
+                if s.dispersion > 0.0 {
+                    let a = self.azar.f() * std::f32::consts::TAU;
+                    let d = self.azar.f().sqrt() * s.dispersion * diametro;
+                    x += a.cos() * d;
+                    y += a.sin() * d;
+                }
+            }
+            let hsv = if color {
+                [
+                    self.azar.s() * s.jitter_tono * 180.0,
+                    self.azar.s() * s.jitter_saturacion,
+                    self.azar.s() * s.jitter_valor,
+                ]
+            } else {
+                [0.0; 3]
+            };
+            let frame = if self.cuadros > 1 {
+                (self.azar.f() * self.cuadros as f32) as u32 % self.cuadros
+            } else {
+                0
+            };
+            out.push(Dab {
+                x,
+                y,
+                radius: r.max(BrushSettings::SIZE_MIN * 0.5),
+                opacity: op,
+                flow,
+                angle: ang,
+                roundness: s.redondez.clamp(0.02, 1.0),
+                hardness,
+                frame,
+                reflejada: false,
+                hsv,
+            });
+            self.dabs += 1;
+        }
     }
 }
 
@@ -251,11 +527,7 @@ mod tests {
     fn trazo(settings: BrushSettings, pts: &[(f32, f32, f32)]) -> Vec<Dab> {
         let mut e = StrokeEngine::new(settings, PressureCurve::linear());
         let mut out = Vec::new();
-        let ip = |p: &(f32, f32, f32)| InputPoint {
-            x: p.0,
-            y: p.1,
-            pressure: p.2,
-        };
+        let ip = |p: &(f32, f32, f32)| InputPoint::new(p.0, p.1, p.2);
         e.begin(ip(&pts[0]), &mut out);
         for p in &pts[1..] {
             e.add(ip(p), &mut out);
@@ -300,7 +572,7 @@ mod tests {
     }
 
     #[test]
-    fn determinista() {
+    fn determinista_con_dinamicas() {
         let pts: Vec<_> = (0..50)
             .map(|i| {
                 (
@@ -310,9 +582,25 @@ mod tests {
                 )
             })
             .collect();
-        assert_eq!(
-            trazo(BrushSettings::pincel(), &pts),
-            trazo(BrushSettings::pincel(), &pts)
+        let mut s = BrushSettings::pincel();
+        s.dispersion = 1.0;
+        s.jitter_tamano = 0.5;
+        s.cantidad = 3;
+        assert_eq!(trazo(s.clone(), &pts), trazo(s, &pts));
+    }
+
+    #[test]
+    fn angulo_sigue_la_direccion() {
+        let mut s = BrushSettings::pincel();
+        s.angulo_modo = ModoAngulo::Direccion;
+        s.smoothing = 0.0;
+        let pts: Vec<_> = (0..=10).map(|i| (50.0, i as f32 * 10.0, 1.0)).collect();
+        let dabs = trazo(s, &pts);
+        let d = dabs[dabs.len() / 2];
+        assert!(
+            (d.angle - std::f32::consts::FRAC_PI_2).abs() < 0.05,
+            "{}",
+            d.angle
         );
     }
 }

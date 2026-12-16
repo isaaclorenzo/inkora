@@ -54,9 +54,22 @@ impl Vista {
         let (s, c) = self.rotacion.sin_cos();
         let (z, f) = (self.zoom, self.f());
         let m = [z * c * f, z * s * f, -z * s, z * c];
-        let tx = self.visor.0 / 2.0 - (m[0] * self.centro.0 + m[2] * self.centro.1);
-        let ty = self.visor.1 / 2.0 - (m[1] * self.centro.0 + m[3] * self.centro.1);
+        let mut tx = self.visor.0 / 2.0 - (m[0] * self.centro.0 + m[2] * self.centro.1);
+        let mut ty = self.visor.1 / 2.0 - (m[1] * self.centro.0 + m[3] * self.centro.1);
+        if self.recta() {
+            // Sin giro, el lienzo se alinea con los píxeles de la pantalla:
+            // si no, a 100 % cada píxel del documento cae entre dos de la
+            // pantalla y lo que está bajo el cursor es ambiguo.
+            tx = tx.round();
+            ty = ty.round();
+        }
         (m, (tx, ty))
+    }
+
+    /// La vista no está girada (o lo está un múltiplo exacto de 90°).
+    fn recta(&self) -> bool {
+        let r = self.rotacion.rem_euclid(std::f64::consts::FRAC_PI_2);
+        r < 1e-9 || std::f64::consts::FRAC_PI_2 - r < 1e-9
     }
 
     pub fn doc_a_pantalla(&self, p: (f64, f64)) -> (f64, f64) {
@@ -64,16 +77,15 @@ impl Vista {
         (m[0] * p.0 + m[2] * p.1 + t.0, m[1] * p.0 + m[3] * p.1 + t.1)
     }
 
+    /// Inversa exacta de [`Self::doc_a_pantalla`].
     pub fn pantalla_a_doc(&self, p: (f64, f64)) -> (f64, f64) {
-        let (s, c) = self.rotacion.sin_cos();
-        let (dx, dy) = (
-            (p.0 - self.visor.0 / 2.0) / self.zoom,
-            (p.1 - self.visor.1 / 2.0) / self.zoom,
-        );
-        // Inversa: Espejo · Rotación(−θ)
-        let x = c * dx + s * dy;
-        let y = -s * dx + c * dy;
-        (self.centro.0 + self.f() * x, self.centro.1 + y)
+        let (m, t) = self.matriz();
+        let det = m[0] * m[3] - m[2] * m[1];
+        if det.abs() < 1e-12 {
+            return self.centro;
+        }
+        let (x, y) = (p.0 - t.0, p.1 - t.1);
+        ((m[3] * x - m[2] * y) / det, (-m[1] * x + m[0] * y) / det)
     }
 
     /// Cambia el zoom manteniendo fijo el punto del documento bajo `pantalla`.
@@ -140,7 +152,11 @@ mod tests {
         let cursor = (321.0, 123.0);
         let antes = v.pantalla_a_doc(cursor);
         v.zoom_en(2.5, cursor);
-        assert!(cerca(v.pantalla_a_doc(cursor), antes));
+        // Sin giro la vista se alinea a píxeles enteros: el punto se queda
+        // bajo el cursor con menos de medio píxel de pantalla de diferencia.
+        let s = v.doc_a_pantalla(antes);
+        assert!((s.0 - cursor.0).abs() <= 0.5 + 1e-9 && (s.1 - cursor.1).abs() <= 0.5 + 1e-9);
+        let antes = v.pantalla_a_doc(cursor);
         v.rotar_en(0.4, cursor);
         assert!(cerca(v.pantalla_a_doc(cursor), antes));
         v.espejo = true;

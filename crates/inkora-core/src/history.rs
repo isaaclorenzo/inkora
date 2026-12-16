@@ -6,7 +6,8 @@
 
 use std::collections::VecDeque;
 
-use crate::document::{BlendMode, Document, Layer, LayerId};
+use crate::document::{BlendMode, Document, Layer, LayerId, LayerKind};
+use crate::mask::Mask;
 use crate::tile::{Tile, TileCoord, TileRef};
 
 #[derive(Clone, Debug)]
@@ -22,6 +23,13 @@ pub struct LayerProps {
     pub visible: bool,
     pub opacity: f32,
     pub blend: BlendMode,
+    pub lock_alpha: bool,
+    pub locked: bool,
+    pub clip: bool,
+    pub reference: bool,
+    pub label: u8,
+    pub kind: LayerKind,
+    pub texto: Option<std::sync::Arc<crate::texto::Texto>>,
 }
 
 impl LayerProps {
@@ -31,14 +39,73 @@ impl LayerProps {
             visible: l.visible,
             opacity: l.opacity,
             blend: l.blend,
+            lock_alpha: l.lock_alpha,
+            locked: l.locked,
+            clip: l.clip,
+            reference: l.reference,
+            label: l.label,
+            kind: l.kind,
+            texto: l.texto.clone(),
         }
     }
 
-    fn apply(&self, l: &mut Layer) {
+    pub fn apply(&self, l: &mut Layer) {
         l.name.clone_from(&self.name);
         l.visible = self.visible;
         l.opacity = self.opacity;
         l.blend = self.blend;
+        l.lock_alpha = self.lock_alpha;
+        l.locked = self.locked;
+        l.clip = self.clip;
+        l.reference = self.reference;
+        l.label = self.label;
+        l.kind = self.kind;
+        l.texto.clone_from(&self.texto);
+    }
+}
+
+/// Estado completo del lienzo, para cambios que lo tocan todo (tamaño de
+/// imagen, girar, fusionar visibles...). Las capas comparten los tiles.
+#[derive(Clone)]
+pub struct DocState {
+    pub width: u32,
+    pub height: u32,
+    pub dpi: f32,
+    pub background: crate::Color,
+    pub layers: Vec<Layer>,
+    pub active: usize,
+    pub selection: Option<Mask>,
+    /// Guías, trazados y mesas: se mueven con el lienzo al girarlo o recortarlo.
+    pub extras: crate::Extras,
+}
+
+impl DocState {
+    pub fn of(d: &Document) -> Self {
+        Self {
+            width: d.width,
+            height: d.height,
+            dpi: d.dpi,
+            background: d.background,
+            layers: d.layers.clone(),
+            active: d.active,
+            selection: d.selection.clone(),
+            extras: d.extras(),
+        }
+    }
+
+    fn restore(&self, d: &mut Document) {
+        d.width = self.width;
+        d.height = self.height;
+        d.dpi = self.dpi;
+        d.background = self.background;
+        d.layers = self.layers.clone();
+        d.active = self.active;
+        d.selection = self.selection.clone();
+        d.set_extras(self.extras.clone());
+    }
+
+    fn bytes(&self) -> usize {
+        self.layers.iter().map(|l| l.grid().bytes()).sum()
     }
 }
 
@@ -72,6 +139,27 @@ pub enum Edit {
         lower: LayerId,
         changes: Vec<TileChange>,
     },
+    /// Orden y carpetas de las capas.
+    Structure {
+        before: Vec<(LayerId, Option<LayerId>)>,
+        after: Vec<(LayerId, Option<LayerId>)>,
+    },
+    Selection {
+        before: Option<Mask>,
+        after: Option<Mask>,
+    },
+    /// Todo el lienzo (tamaño, capas y selección).
+    Canvas {
+        before: Box<DocState>,
+        after: Box<DocState>,
+    },
+    /// Guías, trazados de la Pluma o mesas de trabajo.
+    Extras {
+        before: Box<crate::Extras>,
+        after: Box<crate::Extras>,
+    },
+    /// Varios cambios que se deshacen juntos.
+    Group(Vec<Edit>),
 }
 
 /// Qué hay que recomponer tras deshacer o rehacer.
@@ -79,6 +167,10 @@ pub enum Edit {
 pub enum Affected {
     Tiles(Vec<TileCoord>),
     All,
+    /// Solo cambió la selección.
+    Selection,
+    /// Solo cambiaron guías, trazados o mesas: no hay píxeles que recomponer.
+    Extras,
 }
 
 impl Edit {
@@ -89,7 +181,20 @@ impl Edit {
             Edit::MergeDown { upper, changes, .. } => {
                 upper.grid().bytes() + changes.len() * Tile::BYTES
             }
-            Edit::MoveLayer { .. } | Edit::Props { .. } => 64,
+            Edit::MoveLayer { .. } | Edit::Props { .. } | Edit::Structure { .. } => 64,
+            Edit::Extras { before, after } => {
+                let n = |e: &crate::Extras| {
+                    e.trazados.iter().map(|t| t.nodos.len()).sum::<usize>() * 24
+                        + e.mesas.len() * 64
+                };
+                128 + n(before) + n(after)
+            }
+            Edit::Selection { before, after } => {
+                before.as_ref().map_or(0, |m| m.bytes()) + after.as_ref().map_or(0, |m| m.bytes())
+            }
+            // Los tiles se comparten con el documento: se cuenta lo de antes.
+            Edit::Canvas { before, .. } => before.bytes() / 2,
+            Edit::Group(v) => v.iter().map(|e| e.bytes()).sum(),
         }
     }
 
@@ -179,6 +284,47 @@ impl Edit {
                 t.extend(changes.iter().map(|c| c.coord));
                 Affected::Tiles(t)
             }
+            Edit::Structure { before, after } => {
+                doc.apply_structure(if forward { after } else { before });
+                Affected::All
+            }
+            Edit::Selection { before, after } => {
+                doc.selection = if forward { after } else { before }.clone();
+                Affected::Selection
+            }
+            Edit::Canvas { before, after } => {
+                (if forward { after } else { before }).restore(doc);
+                Affected::All
+            }
+            Edit::Extras { before, after } => {
+                doc.set_extras((if forward { after } else { before }).as_ref().clone());
+                Affected::Extras
+            }
+            Edit::Group(v) => {
+                let mut todo = false;
+                let mut tiles = Vec::new();
+                let mut sel = false;
+                let orden: Box<dyn Iterator<Item = &Edit>> = if forward {
+                    Box::new(v.iter())
+                } else {
+                    Box::new(v.iter().rev())
+                };
+                for e in orden {
+                    match e.apply(doc, forward) {
+                        Affected::All => todo = true,
+                        Affected::Tiles(t) => tiles.extend(t),
+                        Affected::Selection => sel = true,
+                        Affected::Extras => {}
+                    }
+                }
+                if todo {
+                    Affected::All
+                } else if tiles.is_empty() && sel {
+                    Affected::Selection
+                } else {
+                    Affected::Tiles(tiles)
+                }
+            }
         };
         if doc.layers.is_empty() {
             doc.active = 0;
@@ -190,15 +336,12 @@ impl Edit {
 }
 
 pub struct Entry {
-    revision: u64,
     pub name: String,
     pub edit: Edit,
     bytes: usize,
 }
 
 pub struct History {
-    ultima_revision: u64,
-    revision_base: u64,
     undo: VecDeque<Entry>,
     redo: Vec<Entry>,
     bytes: usize,
@@ -217,8 +360,6 @@ impl Default for History {
 impl History {
     pub fn new(budget: usize, max_steps: usize) -> Self {
         Self {
-            ultima_revision: 0,
-            revision_base: 0,
             undo: VecDeque::new(),
             redo: Vec::new(),
             bytes: 0,
@@ -234,9 +375,7 @@ impl History {
         }
         let bytes = edit.bytes();
         self.bytes += bytes;
-        self.ultima_revision += 1;
         self.undo.push_back(Entry {
-            revision: self.ultima_revision,
             name: name.into(),
             edit,
             bytes,
@@ -244,7 +383,6 @@ impl History {
         while self.undo.len() > 1 && (self.bytes > self.budget || self.undo.len() > self.max_steps)
         {
             if let Some(e) = self.undo.pop_front() {
-                self.revision_base = e.revision;
                 self.bytes -= e.bytes;
             }
         }
@@ -264,10 +402,28 @@ impl History {
         Some(a)
     }
 
-    /// Identidad del estado actual. Se conserva al deshacer y rehacer,
-    /// incluso si se podan pasos o se edita desde un punto anterior.
-    pub fn revision(&self) -> u64 {
-        self.undo.back().map_or(self.revision_base, |e| e.revision)
+    /// Nombre del último paso que se puede deshacer.
+    pub fn last_name(&self) -> Option<&str> {
+        self.undo.back().map(|e| e.name.as_str())
+    }
+
+    /// Si el último paso es un cambio de lienzo, pone el documento actual
+    /// como su estado final: así un ajuste continuo (arrastrar un selector
+    /// de color) queda en un solo paso. Devuelve si lo hizo.
+    pub fn amend_last_canvas(&mut self, doc: &Document) -> bool {
+        if !self.redo.is_empty() {
+            return false;
+        }
+        match self.undo.back_mut() {
+            Some(Entry {
+                edit: Edit::Canvas { after, .. },
+                ..
+            }) => {
+                **after = DocState::of(doc);
+                true
+            }
+            _ => false,
+        }
     }
 
     pub fn can_undo(&self) -> bool {
@@ -290,8 +446,14 @@ impl History {
         self.bytes
     }
 
+    /// Olvida los pasos que se podían rehacer.
+    pub fn clear_redo(&mut self) {
+        for e in self.redo.drain(..) {
+            self.bytes -= e.bytes;
+        }
+    }
+
     pub fn clear(&mut self) {
-        self.revision_base = self.revision();
         self.undo.clear();
         self.redo.clear();
         self.bytes = 0;

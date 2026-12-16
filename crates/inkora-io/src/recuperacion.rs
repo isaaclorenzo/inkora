@@ -30,7 +30,7 @@ pub fn listar_recuperables(base: &Path) -> Vec<Recuperable> {
         .flatten()
         .filter_map(|e| {
             let ruta = e.path();
-            if ruta.extension().is_none_or(|x| x != "inkora") {
+            if ruta.extension().is_none_or(|x| x != "ink" && x != "inkora") {
                 return None;
             }
             let modificado = e.metadata().ok()?.modified().ok()?;
