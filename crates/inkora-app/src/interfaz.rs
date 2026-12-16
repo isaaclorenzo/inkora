@@ -2,12 +2,13 @@
 //! paneles de color y capas, lienzo y barra de estado.
 
 use egui::{Color32, RichText};
+use inkora_brush::BrushSettings;
 use inkora_core::{Color, LayerProps};
 
 use crate::app::{Activa, Captura, Gesto};
 use crate::archivo::Accion;
 use crate::herramientas::Herramienta;
-use crate::lienzo::{Lienzo, PintarLienzo};
+use crate::lienzo::PintarLienzo;
 use crate::{sistema, tema, textos as t};
 
 fn a_color32(c: Color) -> Color32 {
@@ -49,6 +50,9 @@ impl Activa {
 
         let ctx = ui.ctx().clone();
         self.dialogos(&ctx);
+        if let Some(accion) = self.actualizador.interfaz(&ctx) {
+            self.pedir(accion);
+        }
         #[cfg(windows)]
         let recibidas = self.lapiz.as_ref().map_or(0, |l| l.received());
         #[cfg(not(windows))]
@@ -69,9 +73,9 @@ impl Activa {
                         (t::M_GUARDAR, "Ctrl+S", Some(Accion::Guardar)),
                         (t::M_GUARDAR_COMO, "Ctrl+Mayús+S", Some(Accion::GuardarComo)),
                         ("", "", None),
-                        (t::M_IMPORTAR, "", Some(Accion::Importar)),
+                        (t::M_IMPORTAR, "Ctrl+Mayús+I", Some(Accion::Importar)),
                         (t::M_EXPORTAR_PNG, "Ctrl+E", Some(Accion::ExportarPng)),
-                        (t::M_EXPORTAR_JPG, "", Some(Accion::ExportarJpg)),
+                        (t::M_EXPORTAR_JPG, "Ctrl+Mayús+E", Some(Accion::ExportarJpg)),
                         ("", "", None),
                         (t::M_SALIR, "Alt+F4", Some(Accion::Salir)),
                     ];
@@ -142,7 +146,10 @@ impl Activa {
                     if ui.checkbox(&mut espejo, t::M_ESPEJO).changed() {
                         self.alternar_espejo();
                     }
-                    if ui.button(t::M_ENDEREZAR).clicked() {
+                    if ui
+                        .add(egui::Button::new(t::M_ENDEREZAR).shortcut_text("Mayús+R"))
+                        .clicked()
+                    {
                         self.enderezar();
                     }
                     ui.separator();
@@ -154,8 +161,15 @@ impl Activa {
                     ui.checkbox(&mut self.ver_depuracion, t::M_DEPURACION);
                 });
                 ui.menu_button(t::M_AYUDA, |ui| {
-                    if ui.button(t::M_ATAJOS).clicked() {
+                    if ui
+                        .add(egui::Button::new(t::M_ATAJOS).shortcut_text("F1"))
+                        .clicked()
+                    {
                         self.ver_atajos = true;
+                        ui.close();
+                    }
+                    if ui.button(t::M_ACTUALIZAR).clicked() {
+                        self.actualizador.abierto = true;
                         ui.close();
                     }
                     if ui.button(t::M_ACERCA).clicked() {
@@ -175,9 +189,18 @@ impl Activa {
                 let h = self.herramientas.activa;
                 ui.label(RichText::new(h.nombre()).strong());
                 ui.separator();
+                ui.spacing_mut().slider_width = 82.0;
                 match self.herramientas.ajustes_mut(h) {
                     Some(a) => {
-                        ui.label(t::P_TAMANO);
+                        ui.menu_button(t::P_PUNTAS, |ui| {
+                            for (nombre, punta) in puntas(h) {
+                                if ui.selectable_label(*a == punta, nombre).clicked() {
+                                    *a = punta;
+                                    ui.close();
+                                }
+                            }
+                        });
+                        ui.label(t::P_TAMANO).on_hover_text(t::P_GESTO);
                         ui.add(
                             egui::Slider::new(
                                 &mut a.size,
@@ -199,14 +222,29 @@ impl Activa {
                         ui.label(t::P_SUAVIZADO);
                         porcentaje(ui, &mut a.smoothing);
                         ui.separator();
-                        ui.label(t::P_PRESION);
-                        ui.checkbox(&mut a.size_pressure, t::P_PRESION_TAMANO);
-                        if a.size_pressure {
-                            ui.label(t::P_TAMANO_MIN);
-                            porcentaje(ui, &mut a.min_size);
-                        }
-                        ui.checkbox(&mut a.opacity_pressure, t::P_PRESION_OPACIDAD);
-                        ui.checkbox(&mut a.flow_pressure, t::P_PRESION_FLUJO);
+                        ui.menu_button(t::P_DINAMICA, |ui| {
+                            ui.label(t::P_ESPACIADO);
+                            let mut valor = a.spacing * 100.0;
+                            if ui
+                                .add(egui::Slider::new(&mut valor, 1.0..=150.0).suffix(" %"))
+                                .changed()
+                            {
+                                a.spacing = valor / 100.0;
+                            }
+                            ui.label(t::P_GRANO);
+                            porcentaje(ui, &mut a.grain);
+                            ui.separator();
+                            ui.strong(t::P_PRESION);
+                            ui.checkbox(&mut a.size_pressure, t::P_PRESION_TAMANO);
+                            if a.size_pressure {
+                                ui.label(t::P_TAMANO_MIN);
+                                porcentaje(ui, &mut a.min_size);
+                            }
+                            ui.checkbox(&mut a.opacity_pressure, t::P_PRESION_OPACIDAD);
+                            ui.checkbox(&mut a.flow_pressure, t::P_PRESION_FLUJO);
+                        });
+                        ui.checkbox(&mut self.lienzo.simetria, t::P_SIMETRIA)
+                            .on_hover_text(t::P_SIMETRIA_AYUDA);
                     }
                     None => {
                         ui.label(match h {
@@ -332,7 +370,15 @@ impl Activa {
         let varias = self.lienzo.doc.layers.len() > 1;
         let abajo = self.lienzo.doc.active > 0;
         let boton = |ui: &mut egui::Ui, activo: bool, texto: &str| {
-            let r = ui.add_enabled(activo, egui::Button::new(texto));
+            let mut b = egui::Button::new(texto);
+            if menu {
+                b = b.shortcut_text(match texto {
+                    t::CAPA_NUEVA => "Ctrl+Mayús+N",
+                    t::CAPA_DUPLICAR => "Ctrl+J",
+                    _ => "",
+                });
+            }
+            let r = ui.add_enabled(activo, b);
             if r.clicked() && menu {
                 ui.close();
             }
@@ -493,18 +539,43 @@ impl Activa {
             PintarLienzo(self.lienzo.dibujo(8.0 * ppp)),
         ));
 
+        if self.lienzo.simetria {
+            let (w, h) = self.lienzo.tam_f();
+            let eje = [0.0, h].map(|y| {
+                let (x, y) = self.lienzo.vista.doc_a_pantalla((w / 2.0, y));
+                egui::pos2((x as f32 + x0) / ppp, (y as f32 + y0) / ppp)
+            });
+            ui.painter_at(rect)
+                .line_segment(eje, (1.0, tema::ACENTO.gamma_multiply(0.7)));
+        }
+
         // Cursor del pincel.
         let Some(c) = self.cursor else {
             return;
         };
-        let pos = egui::pos2((c.0 / ppp as f64) as f32, (c.1 / ppp as f64) as f32);
+        let ajuste = match self.gesto {
+            Some(Gesto::Ajustar(g)) => Some(g),
+            _ => None,
+        };
+        let pos = ajuste.map_or_else(
+            || egui::pos2((c.0 / ppp as f64) as f32, (c.1 / ppp as f64) as f32),
+            |g| g.origen,
+        );
         let encima = resp.contains_pointer() || self.captura == Captura::Lienzo;
         if !encima || !rect.contains(pos) {
             return;
         }
-        let h = self.herramientas.activa;
-        let pintura = self.herramientas.ajustes(h).filter(|_| !self.espacio);
+        let h = match self.gesto {
+            Some(Gesto::Pintar { borrar: true, .. }) => Herramienta::Borrador,
+            _ => ajuste.map_or(self.herramientas.activa, |g| g.herramienta),
+        };
+        let gotero = matches!(self.gesto, Some(Gesto::Cuentagotas))
+            || (self.gesto.is_none() && self.mods.alt_key() && !self.espacio);
+        let pintura = self.herramientas.ajustes(h).filter(|_| {
+            !gotero && !self.espacio && !matches!(self.gesto, Some(Gesto::Desplazar(_)))
+        });
         let icono = match (&self.gesto, h) {
+            _ if gotero => egui::CursorIcon::Crosshair,
             (Some(Gesto::Desplazar(_)), _) => egui::CursorIcon::Grabbing,
             _ if self.espacio => egui::CursorIcon::Grab,
             (_, Herramienta::Mano) => egui::CursorIcon::Grab,
@@ -519,6 +590,17 @@ impl Activa {
         if let Some(a) = pintura {
             let painter = ui.painter_at(rect);
             let r = (a.size as f64 * self.lienzo.vista.zoom / 2.0 / ppp as f64) as f32;
+            if ajuste.is_some() {
+                let rojo = Color32::from_rgba_unmultiplied(246, 65, 62, 18);
+                let dureza = if a.antialias() { a.hardness } else { 1.0 };
+                for i in 1..=10 {
+                    let f = dureza + (1.0 - dureza) * i as f32 / 10.0;
+                    painter.circle_filled(pos, r * f, rojo);
+                }
+                if a.antialias() && r * dureza > 3.0 && dureza < 0.97 {
+                    painter.circle_stroke(pos, r * dureza, (1.0, Color32::WHITE));
+                }
+            }
             if r >= 3.0 {
                 painter.circle_stroke(pos, r, (1.5, Color32::from_black_alpha(160)));
                 painter.circle_stroke(pos, r, (0.75, Color32::from_white_alpha(220)));
@@ -532,6 +614,27 @@ impl Activa {
                     painter.line_segment([pos + a, pos + b], (2.0, Color32::from_black_alpha(160)));
                     painter.line_segment([pos + a, pos + b], (1.0, Color32::WHITE));
                 }
+            }
+            if ajuste.is_some() {
+                let mut texto = format!("{:.1} px", a.size);
+                if a.antialias() {
+                    texto.push_str(&format!(
+                        "   ·   {} {:.0} %",
+                        t::P_DUREZA,
+                        a.hardness * 100.0
+                    ));
+                }
+                let galeria =
+                    painter.layout_no_wrap(texto, egui::FontId::proportional(14.0), Color32::WHITE);
+                let tam = galeria.size() + egui::vec2(20.0, 12.0);
+                let punto = pos + egui::vec2(18.0, 22.0);
+                let origen = punto.min(rect.max - tam).max(rect.min);
+                painter.rect_filled(
+                    egui::Rect::from_min_size(origen, tam),
+                    5.0,
+                    tema::PANEL_OSCURO,
+                );
+                painter.galley(origen + egui::vec2(10.0, 6.0), galeria, Color32::WHITE);
             }
         }
     }
@@ -592,15 +695,7 @@ impl Activa {
                     });
                 });
             if crear {
-                let papel = if n.transparente {
-                    Color::TRANSPARENT
-                } else {
-                    Color::WHITE
-                };
-                self.lienzo = Lienzo::nuevo(n.ancho.max(1), n.alto.max(1), papel);
-                self.gesto = None;
-                self.auto.descartar();
-                self.auto.reiniciar(0);
+                self.pedir(Accion::Crear(n.ancho.max(1), n.alto.max(1), n.transparente));
             } else if abierto && !cancelar {
                 self.nuevo = Some(n);
             }
@@ -640,8 +735,7 @@ impl Activa {
                     todo = ui.button(t::R_DESCARTAR_TODO).clicked();
                 });
             if let Some(i) = recuperar {
-                let r = self.recuperables.remove(i);
-                self.abrir(&r.ruta, true);
+                self.pedir(Accion::Recuperar(i));
             } else if let Some(i) = descartar {
                 let r = self.recuperables.remove(i);
                 inkora_io::borrar_recuperacion(&r.ruta);
@@ -655,7 +749,8 @@ impl Activa {
         if self.ver_atajos {
             egui::Window::new(t::M_ATAJOS)
                 .collapsible(false)
-                .resizable(false)
+                .vscroll(true)
+                .default_height(480.0)
                 .open(&mut self.ver_atajos)
                 .show(ctx, |ui| {
                     egui::Grid::new("atajos").striped(true).show(ui, |ui| {
@@ -689,6 +784,49 @@ impl Activa {
                 transparente: self.lienzo.doc.background.a < 0.01,
             });
         }
+    }
+}
+
+fn puntas(h: Herramienta) -> Vec<(&'static str, BrushSettings)> {
+    match h {
+        Herramienta::Lapiz => vec![
+            (t::H_LAPIZ, BrushSettings::lapiz()),
+            (
+                t::P_PIXEL,
+                BrushSettings {
+                    size: 1.0,
+                    smoothing: 0.0,
+                    size_pressure: false,
+                    opacity_pressure: false,
+                    ..BrushSettings::lapiz()
+                },
+            ),
+        ],
+        Herramienta::Borrador => vec![
+            (t::H_BORRADOR, BrushSettings::borrador()),
+            (
+                t::P_GOMA_DURA,
+                BrushSettings {
+                    hardness: 1.0,
+                    ..BrushSettings::borrador()
+                },
+            ),
+            (
+                t::P_GOMA_SUAVE,
+                BrushSettings {
+                    hardness: 0.0,
+                    size: 90.0,
+                    flow: 0.25,
+                    ..BrushSettings::borrador()
+                },
+            ),
+        ],
+        _ => vec![
+            (t::P_REDONDO, BrushSettings::pincel()),
+            (t::P_TINTA, BrushSettings::tinta()),
+            (t::P_AEROGRAFO, BrushSettings::aerografo()),
+            (t::P_CARBON, BrushSettings::carbon()),
+        ],
     }
 }
 

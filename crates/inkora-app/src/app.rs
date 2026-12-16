@@ -17,7 +17,7 @@ use winit::window::{Fullscreen, Window, WindowId};
 
 use crate::archivo::{Accion, Autoguardado};
 use crate::depuracion::Estadisticas;
-use crate::herramientas::{Herramienta, Herramientas};
+use crate::herramientas::{AjustePunta, Herramienta, Herramientas};
 use crate::interfaz::DialogoNuevo;
 use crate::lienzo::Lienzo;
 use crate::{gfx, sistema, textos as t};
@@ -51,6 +51,7 @@ pub(crate) enum Captura {
 /// píxeles físicos relativos al visor.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Gesto {
+    Ajustar(AjustePunta),
     Pintar { color: Color, borrar: bool },
     Desplazar((f64, f64)),
     Zoom { ancla: (f64, f64), y: f64 },
@@ -70,6 +71,8 @@ pub(crate) struct Activa {
     pub(crate) ver_depuracion: bool,
     pub(crate) visible: bool,
     pub(crate) captura: Captura,
+    pub(crate) boton_raton: Option<MouseButton>,
+    ultima_muestra: Option<u64>,
     pub(crate) lienzo_rect: egui::Rect,
     pub(crate) lienzo_capa: Option<egui::LayerId>,
     /// Esquina del visor en píxeles físicos del área cliente.
@@ -93,6 +96,8 @@ pub(crate) struct Activa {
     pub(crate) salir: bool,
 
     pub(crate) accion: Option<Accion>,
+    pub(crate) actualizador: crate::actualizar::Actualizador,
+    pub(crate) exportaciones: Vec<std::thread::JoinHandle<()>>,
     pub(crate) auto: Autoguardado,
     pub(crate) recuperables: Vec<inkora_io::Recuperable>,
     pub(crate) titulo_actual: String,
@@ -141,6 +146,8 @@ impl ApplicationHandler for App {
             }
             WindowEvent::Focused(false) => {
                 // Al perder el foco no llegan las teclas soltadas.
+                a.procesar_lapiz();
+                a.interrumpir();
                 a.espacio = false;
                 a.mods = ModifiersState::empty();
             }
@@ -153,14 +160,19 @@ impl ApplicationHandler for App {
         }
 
         match event {
-            WindowEvent::ModifiersChanged(m) => a.mods = m.state(),
-            WindowEvent::KeyboardInput { event: k, .. } => a.tecla(&k),
+            WindowEvent::ModifiersChanged(m) => {
+                a.procesar_lapiz();
+                a.mods = m.state();
+                a.window.request_redraw();
+            }
+            WindowEvent::KeyboardInput { event: k, .. } => {
+                a.procesar_lapiz();
+                a.tecla(&k);
+            }
             WindowEvent::CursorMoved { position, .. } => {
                 a.cursor = Some((position.x, position.y));
-                if a.captura == Captura::Lienzo {
-                    a.muestras
-                        .push(PenSample::mouse(position.x, position.y, PenPhase::Move));
-                    a.window.request_redraw();
+                if a.boton_raton.is_some() {
+                    a.raton(PenPhase::Move);
                 }
             }
             WindowEvent::CursorLeft { .. } => {
@@ -170,36 +182,29 @@ impl ApplicationHandler for App {
             }
             WindowEvent::MouseWheel { delta, .. } => a.rueda(delta),
             WindowEvent::MouseInput { state, button, .. } => {
-                if !matches!(button, MouseButton::Left | MouseButton::Middle) {
+                a.procesar_lapiz();
+                let Some((x, y)) = a.cursor else {
                     return;
+                };
+                let ppp = egui_winit::pixels_per_point(&a.ctx, &a.window) as f64;
+                let pos = egui::pos2((x / ppp) as f32, (y / ppp) as f32);
+                let permitido = matches!(button, MouseButton::Left | MouseButton::Middle)
+                    || (button == MouseButton::Right
+                        && a.mods.alt_key()
+                        && a.herramientas.ajustes(a.herramientas.activa).is_some());
+                match state {
+                    ElementState::Pressed
+                        if permitido && a.captura == Captura::Ninguna && a.en_lienzo(pos) =>
+                    {
+                        a.boton_raton = Some(button);
+                        a.raton(PenPhase::Down);
+                    }
+                    ElementState::Released if a.boton_raton == Some(button) => {
+                        a.raton(PenPhase::Up);
+                        a.boton_raton = None;
+                    }
+                    _ => {}
                 }
-                let Some(pos) = a
-                    .egui
-                    .egui_input_mut()
-                    .events
-                    .iter()
-                    .rev()
-                    .find_map(|e| match e {
-                        egui::Event::PointerButton { pos, .. } => Some(*pos),
-                        _ => None,
-                    })
-                else {
-                    return;
-                };
-                let ppp = egui_winit::pixels_per_point(&a.ctx, &a.window);
-                let (x, y) = (pos.x as f64 * ppp as f64, pos.y as f64 * ppp as f64);
-                let mut s = match state {
-                    ElementState::Pressed if a.captura == Captura::Ninguna && a.en_lienzo(pos) => {
-                        PenSample::mouse(x, y, PenPhase::Down)
-                    }
-                    ElementState::Released if a.captura == Captura::Lienzo => {
-                        PenSample::mouse(x, y, PenPhase::Up)
-                    }
-                    _ => return,
-                };
-                s.barrel = button == MouseButton::Middle;
-                a.muestras.push(s);
-                a.window.request_redraw();
             }
             _ => {}
         }
@@ -326,6 +331,8 @@ impl Activa {
             ver_depuracion: false,
             visible: false,
             captura: Captura::Ninguna,
+            boton_raton: None,
+            ultima_muestra: None,
             lienzo_rect: egui::Rect::NOTHING,
             lienzo_capa: None,
             origen: (0.0, 0.0),
@@ -344,6 +351,8 @@ impl Activa {
             hex: String::new(),
             salir: false,
             accion: None,
+            actualizador: Default::default(),
+            exportaciones: Vec::new(),
             auto: Autoguardado::new(),
             recuperables: crate::archivo::recuperables(),
             titulo_actual: String::new(),
@@ -355,7 +364,10 @@ impl Activa {
     }
 
     pub(crate) fn en_lienzo(&self, pos: egui::Pos2) -> bool {
-        self.lienzo_rect.contains(pos) && self.ctx.layer_id_at(pos) == self.lienzo_capa
+        self.nuevo.is_none()
+            && self.recuperables.is_empty()
+            && self.lienzo_rect.contains(pos)
+            && self.ctx.layer_id_at(pos) == self.lienzo_capa
     }
 
     /// Píxeles físicos del área cliente → píxeles físicos del visor.
@@ -377,7 +389,46 @@ impl Activa {
 
     // ----- Entrada del lápiz y del ratón -------------------------------------
 
+    // Capturar al pulsar, incluso si se suelta antes del siguiente fotograma.
+    fn raton(&mut self, fase: PenPhase) {
+        if let Some((x, y)) = self.cursor {
+            let mut s = PenSample::mouse(x, y, fase);
+            s.barrel = self.boton_raton == Some(MouseButton::Middle);
+            self.procesar(s, egui_winit::pixels_per_point(&self.ctx, &self.window));
+            self.window.request_redraw();
+        }
+    }
+
+    fn procesar_lapiz(&mut self) {
+        #[cfg(windows)]
+        if let Some(l) = &self.lapiz {
+            l.drain(&mut self.muestras);
+        }
+        let ppp = egui_winit::pixels_per_point(&self.ctx, &self.window);
+        let mut muestras = std::mem::take(&mut self.muestras);
+        for s in muestras.drain(..) {
+            if self.boton_raton.is_none() {
+                self.procesar(s, ppp);
+            }
+        }
+        self.muestras = muestras;
+    }
+
+    pub(crate) fn interrumpir(&mut self) {
+        if let Some(Gesto::Ajustar(g)) = self.gesto.take()
+            && let Some(a) = self.herramientas.ajustes_mut(g.herramienta)
+        {
+            g.cancelar(a);
+        }
+        self.lienzo.terminar_trazo();
+        self.boton_raton = None;
+        self.captura = Captura::Ninguna;
+        self.window.request_redraw();
+    }
+
     fn procesar(&mut self, s: PenSample, ppp: f32) {
+        self.stats.muestra(&s);
+        self.ultima_muestra = Some(s.time_us);
         let pos = egui::pos2((s.x / ppp as f64) as f32, (s.y / ppp as f64) as f32);
         let lapiz = s.kind == PointerKind::Pen;
         if lapiz {
@@ -403,7 +454,7 @@ impl Activa {
             PenPhase::Down => {
                 if self.captura == Captura::Ninguna && self.en_lienzo(pos) {
                     self.captura = Captura::Lienzo;
-                    self.empezar_gesto(&s);
+                    self.empezar_gesto(&s, pos);
                 } else if lapiz && self.captura == Captura::Ninguna {
                     self.captura = Captura::Interfaz;
                     eventos.push(egui::Event::PointerMoved(pos));
@@ -416,13 +467,14 @@ impl Activa {
                 }
             }
             PenPhase::Move => match self.captura {
-                Captura::Lienzo => self.mover_gesto(&s),
+                Captura::Lienzo => self.mover_gesto(&s, pos),
                 Captura::Interfaz if lapiz => eventos.push(egui::Event::PointerMoved(pos)),
                 _ => {}
             },
             PenPhase::Up | PenPhase::Cancel => {
                 match self.captura {
-                    Captura::Lienzo => self.terminar_gesto(&s),
+                    Captura::Lienzo if s.phase == PenPhase::Cancel => self.interrumpir(),
+                    Captura::Lienzo => self.terminar_gesto(&s, pos),
                     Captura::Interfaz if lapiz => eventos.push(egui::Event::PointerButton {
                         pos,
                         button: boton,
@@ -442,13 +494,26 @@ impl Activa {
         self.egui.egui_input_mut().events.extend(eventos);
     }
 
-    fn empezar_gesto(&mut self, s: &PenSample) {
+    fn empezar_gesto(&mut self, s: &PenSample, pos: egui::Pos2) {
         let v = self.a_visor(s.x, s.y);
         let pintar = |h: &Herramientas, borrar: bool| Gesto::Pintar {
             color: h.color,
             borrar,
         };
-        let gesto = if s.barrel {
+        let h = self.herramientas.activa;
+        let gesto = if self.mods.alt_key()
+            && !self.espacio
+            && !s.eraser
+            && self.boton_raton != Some(MouseButton::Middle)
+            && let Some(a) = self.herramientas.ajustes(h)
+        {
+            Gesto::Ajustar(AjustePunta::nuevo(
+                h,
+                pos,
+                a,
+                !s.barrel && self.boton_raton != Some(MouseButton::Right),
+            ))
+        } else if s.barrel {
             Gesto::Desplazar(v)
         } else if self.espacio {
             if self.mods.control_key() {
@@ -496,12 +561,17 @@ impl Activa {
         self.gesto = Some(gesto);
     }
 
-    fn mover_gesto(&mut self, s: &PenSample) {
+    fn mover_gesto(&mut self, s: &PenSample, pos: egui::Pos2) {
         let v = self.a_visor(s.x, s.y);
         let Some(g) = self.gesto.as_mut() else {
             return;
         };
         match g {
+            Gesto::Ajustar(g) => {
+                if let Some(a) = self.herramientas.ajustes_mut(g.herramienta) {
+                    g.mover(pos, a);
+                }
+            }
             Gesto::Pintar { .. } => {
                 let doc = self.lienzo.vista.pantalla_a_doc(v);
                 self.lienzo.seguir_trazo(doc, s.pressure);
@@ -530,9 +600,13 @@ impl Activa {
         }
     }
 
-    fn terminar_gesto(&mut self, s: &PenSample) {
-        if matches!(s.phase, PenPhase::Up) {
-            self.mover_gesto(s);
+    fn terminar_gesto(&mut self, s: &PenSample, pos: egui::Pos2) {
+        self.mover_gesto(s, pos);
+        if let Some(Gesto::Ajustar(g)) = self.gesto
+            && !g.arrastrando
+            && g.tomar_color
+        {
+            self.cuentagotas(self.a_visor(s.x, s.y));
         }
         if let Some(Gesto::Pintar { color, borrar }) = self.gesto.take() {
             self.lienzo.terminar_trazo();
@@ -550,6 +624,9 @@ impl Activa {
     }
 
     fn rueda(&mut self, delta: MouseScrollDelta) {
+        if self.gesto.is_some() {
+            return;
+        }
         let Some(c) = self.cursor else {
             return;
         };
@@ -580,12 +657,30 @@ impl Activa {
 
     fn tecla(&mut self, k: &winit::event::KeyEvent) {
         let pulsada = k.state == ElementState::Pressed;
+        if pulsada && k.logical_key == Key::Named(NamedKey::Escape) {
+            if matches!(self.gesto, Some(Gesto::Ajustar(_))) {
+                self.interrumpir();
+            } else {
+                self.nuevo = None;
+                self.ver_atajos = false;
+                self.ver_acerca = false;
+                self.actualizador.abierto = false;
+                self.window.request_redraw();
+            }
+            return;
+        }
         if k.logical_key == Key::Named(NamedKey::Space) {
             self.espacio = pulsada && !self.ctx.egui_wants_keyboard_input();
             self.window.request_redraw();
             return;
         }
-        if !pulsada || self.ctx.egui_wants_keyboard_input() {
+        if !pulsada
+            || self.ctx.egui_wants_keyboard_input()
+            || self.gesto.is_some()
+            || self.nuevo.is_some()
+            || !self.recuperables.is_empty()
+            || self.mods.super_key()
+        {
             return;
         }
         let ctrl = self.mods.control_key();
@@ -595,8 +690,25 @@ impl Activa {
             PhysicalKey::Unidentified(_) => None,
         };
 
+        // AltGr puede generar Ctrl+Alt en teclados españoles.
+        if let Key::Character(c) = &k.logical_key {
+            match c.as_str() {
+                "[" | "{" => return self.hecho(|a| a.cambiar_punta(false, mayus)),
+                "]" | "}" => return self.hecho(|a| a.cambiar_punta(true, mayus)),
+                _ => {}
+            }
+        }
+        if self.mods.alt_key() {
+            return;
+        }
         // Atajos que se repiten si se mantiene la tecla.
         match (codigo, ctrl, mayus) {
+            (Some(KeyCode::Comma), false, _) => {
+                return self.hecho(|a| a.cambiar_punta(false, mayus));
+            }
+            (Some(KeyCode::Period), false, _) => {
+                return self.hecho(|a| a.cambiar_punta(true, mayus));
+            }
             (Some(KeyCode::KeyZ), true, false) => return self.hecho(|a| a.lienzo.deshacer()),
             (Some(KeyCode::KeyZ), true, true) | (Some(KeyCode::KeyY), true, _) => {
                 return self.hecho(|a| a.lienzo.rehacer());
@@ -605,8 +717,6 @@ impl Activa {
         }
         if let Key::Character(c) = &k.logical_key {
             match c.as_str() {
-                "[" => return self.hecho(|a| a.cambiar_tamano(1.0 / 1.15)),
-                "]" => return self.hecho(|a| a.cambiar_tamano(1.15)),
                 "+" if !ctrl => return self.hecho(|a| a.zoom_centro(Some(1.25))),
                 "-" if !ctrl => return self.hecho(|a| a.zoom_centro(Some(0.8))),
                 _ => {}
@@ -617,6 +727,7 @@ impl Activa {
         }
 
         match k.logical_key {
+            Key::Named(NamedKey::F1) => return self.hecho(|a| a.ver_atajos = !a.ver_atajos),
             Key::Named(NamedKey::F12) => {
                 return self.hecho(|a| a.ver_depuracion = !a.ver_depuracion);
             }
@@ -629,6 +740,10 @@ impl Activa {
         };
         if ctrl {
             match codigo {
+                KeyCode::KeyN if mayus => self.hecho(|a| a.lienzo.nueva_capa()),
+                KeyCode::KeyJ => self.hecho(|a| a.lienzo.duplicar_capa()),
+                KeyCode::KeyI if mayus => self.pedir(Accion::Importar),
+                KeyCode::KeyE if mayus => self.pedir(Accion::ExportarJpg),
                 KeyCode::KeyN => self.pedir(Accion::Nuevo),
                 KeyCode::KeyO => self.pedir(Accion::Abrir),
                 KeyCode::KeyS if mayus => self.pedir(Accion::GuardarComo),
@@ -640,6 +755,14 @@ impl Activa {
             }
             return;
         }
+        if let Key::Character(c) = &k.logical_key
+            && let Ok(n @ 1..=9) = c.parse::<u8>()
+            && let Some(a) = self.herramientas.ajustes_mut(self.herramientas.activa)
+        {
+            a.opacity = n as f32 / 10.0;
+            self.window.request_redraw();
+            return;
+        }
         let herramienta = match codigo {
             KeyCode::KeyB => Some(Herramienta::Pincel),
             KeyCode::KeyP => Some(Herramienta::Lapiz),
@@ -647,14 +770,25 @@ impl Activa {
             KeyCode::KeyI => Some(Herramienta::Cuentagotas),
             KeyCode::KeyH => Some(Herramienta::Mano),
             KeyCode::KeyZ => Some(Herramienta::Lupa),
-            KeyCode::KeyR => Some(Herramienta::GirarVista),
+            KeyCode::KeyR if !mayus => Some(Herramienta::GirarVista),
             _ => None,
         };
         if let Some(h) = herramienta {
             return self.hecho(|a| a.herramientas.activa = h);
         }
         match codigo {
+            KeyCode::Digit0 | KeyCode::Numpad0 if mayus => self.hecho(|a| {
+                if let Some(p) = a.herramientas.ajustes_mut(a.herramientas.activa) {
+                    p.opacity = 1.0;
+                }
+            }),
+            KeyCode::KeyD => self.hecho(|a| {
+                a.herramientas.color = Color::BLACK;
+                a.herramientas.color_secundario = Color::WHITE;
+            }),
+            KeyCode::KeyR if mayus => self.hecho(|a| a.enderezar()),
             KeyCode::KeyX => self.hecho(|a| a.herramientas.intercambiar_colores()),
+            KeyCode::KeyM if mayus => self.hecho(|a| a.lienzo.simetria = !a.lienzo.simetria),
             KeyCode::KeyM => self.hecho(|a| a.alternar_espejo()),
             KeyCode::Digit0 | KeyCode::Numpad0 => self.hecho(|a| a.lienzo.ajustar_vista()),
             KeyCode::NumpadAdd => self.hecho(|a| a.zoom_centro(Some(1.25))),
@@ -669,9 +803,16 @@ impl Activa {
         self.window.request_redraw();
     }
 
-    fn cambiar_tamano(&mut self, factor: f32) {
+    fn cambiar_punta(&mut self, aumentar: bool, dureza: bool) {
         let h = self.herramientas.activa;
         if let Some(a) = self.herramientas.ajustes_mut(h) {
+            if dureza {
+                if a.antialias() {
+                    a.hardness = (a.hardness + if aumentar { 0.1 } else { -0.1 }).clamp(0.0, 1.0);
+                }
+                return;
+            }
+            let factor = if aumentar { 1.15 } else { 1.0 / 1.15 };
             a.size = (a.size * factor).clamp(
                 inkora_brush::BrushSettings::SIZE_MIN,
                 inkora_brush::BrushSettings::SIZE_MAX,
@@ -709,17 +850,8 @@ impl Activa {
     fn dibujar(&mut self, event_loop: &ActiveEventLoop, inicio: Instant) {
         let t0 = Instant::now();
 
-        #[cfg(windows)]
-        if let Some(l) = &self.lapiz {
-            l.drain(&mut self.muestras);
-        }
-        let ppp = egui_winit::pixels_per_point(&self.ctx, &self.window);
-        let mut ultima_ts = None;
-        for s in std::mem::take(&mut self.muestras) {
-            self.stats.muestra(&s);
-            ultima_ts = Some(s.time_us);
-            self.procesar(s, ppp);
-        }
+        self.procesar_lapiz();
+        let ultima_ts = self.ultima_muestra.take();
 
         let entrada = self.egui.take_egui_input(&self.window);
         let ctx = self.ctx.clone();
@@ -768,6 +900,9 @@ impl Activa {
             self.window.request_redraw();
         }
         if self.salir {
+            for tarea in self.exportaciones.drain(..) {
+                let _ = tarea.join();
+            }
             self.lienzo.terminar_trazo();
             // Cierre limpio: la copia de seguridad ya no hace falta.
             self.auto.descartar();

@@ -88,8 +88,17 @@ impl StrokeBuffer {
                 .or_insert_with(|| Box::new([0u16; TILE_PIXELS]));
             self.dirty.insert(c);
         }
-        let aa = s.antialias();
-        let dureza = s.hardness.clamp(0.0, 1.0);
+        // No recorrer todos los tiles acumulados en trazos largos para
+        // procesar solo los pocos que acaban de cambiar.
+        if por_tile.len() <= 4 {
+            for (c, lista) in por_tile {
+                let alfa = self.tiles.get_mut(&c).unwrap();
+                for i in lista {
+                    stamp(alfa, c, &dabs[i as usize], s, &clip);
+                }
+            }
+            return;
+        }
         let mut trabajo: Vec<(TileCoord, &mut Alfa, &Vec<u32>)> = self
             .tiles
             .iter_mut()
@@ -97,14 +106,28 @@ impl StrokeBuffer {
             .collect();
         trabajo.par_iter_mut().for_each(|(c, alfa, lista)| {
             for &i in lista.iter() {
-                stamp(alfa, *c, &dabs[i as usize], aa, dureza, &clip);
+                stamp(alfa, *c, &dabs[i as usize], s, &clip);
             }
         });
     }
 }
 
 /// Una estampación sobre un tile del búfer.
-fn stamp(alfa: &mut Alfa, c: TileCoord, d: &Dab, aa: bool, dureza: f32, clip: &IRect) {
+fn stamp(alfa: &mut Alfa, c: TileCoord, d: &Dab, s: &BrushSettings, clip: &IRect) {
+    let aa = s.antialias();
+    let dureza = s.hardness.clamp(0.0, 1.0);
+    let grano = s.grain.clamp(0.0, 1.0);
+    // Un lápiz de un píxel siempre toca el píxel apuntado, incluso en
+    // coordenadas enteras, en las que los cuatro centros quedarían fuera.
+    if !aa && d.radius <= 0.5 {
+        let (x, y) = (d.x.floor() as i32, d.y.floor() as i32);
+        if clip.contains(x, y) && IRect::of_tile(c).contains(x, y) {
+            let (ox, oy) = c.origin();
+            let a = &mut alfa[((y - oy) * TILE + x - ox) as usize];
+            acumular(a, d.opacity * 65535.0 * textura(x, y, grano), d.flow);
+        }
+        return;
+    }
     let (ox, oy) = c.origin();
     // Radios muy pequeños: se mantiene un mínimo visible y se compensa la opacidad por área.
     let (r, escala) = if aa && d.radius < 0.7 {
@@ -135,7 +158,7 @@ fn stamp(alfa: &mut Alfa, c: TileCoord, d: &Dab, aa: bool, dureza: f32, clip: &I
             let m = if aa {
                 let dist = d2.sqrt();
                 let borde = (r - dist + 0.5).clamp(0.0, 1.0);
-                let caida = if dist <= interior {
+                let caida = if dureza == 1.0 || dist <= interior {
                     1.0
                 } else {
                     let u = (1.0 - (dist - interior) / banda).clamp(0.0, 1.0);
@@ -151,12 +174,30 @@ fn stamp(alfa: &mut Alfa, c: TileCoord, d: &Dab, aa: bool, dureza: f32, clip: &I
                 continue;
             }
             let k = fila + (px - ox) as usize;
-            let actual = alfa[k] as f32;
-            if actual < objetivo {
-                alfa[k] = (actual + (objetivo - actual) * m * flujo + 0.5).min(65535.0) as u16;
-            }
+            // La máscara limita la opacidad local. Solo el flujo se acumula.
+            acumular(&mut alfa[k], objetivo * m * textura(px, py, grano), flujo);
         }
     }
+}
+
+#[inline]
+fn acumular(a: &mut u16, objetivo: f32, flujo: f32) {
+    let actual = *a as f32;
+    if actual < objetivo {
+        *a = (actual + (objetivo - actual) * flujo.clamp(0.0, 1.0) + 0.5) as u16;
+    }
+}
+
+#[inline]
+fn textura(x: i32, y: i32, grano: f32) -> f32 {
+    if grano == 0.0 {
+        return 1.0;
+    }
+    // Coordenadas globales para evitar costuras entre tiles.
+    let mut h = (x as u32).wrapping_mul(0x9e37_79b9) ^ (y as u32).wrapping_mul(0x85eb_ca6b);
+    h = (h ^ (h >> 16)).wrapping_mul(0x7feb_352d);
+    h ^= h >> 15;
+    1.0 - grano * (h & 0xffff) as f32 / 65535.0
 }
 
 /// Aplica el búfer de un tile sobre un tile de capa.
@@ -225,6 +266,9 @@ pub fn commit_stroke(
             }
             let mut t = antes.as_deref().cloned().unwrap_or_else(Tile::transparent);
             apply_to_tile(alfa, &mut t, color, erase);
+            if antes.as_deref() == Some(&t) {
+                return None;
+            }
             let despues = if t.is_empty() {
                 None
             } else {
@@ -284,10 +328,41 @@ mod tests {
         let clip = IRect::new(0, 0, 256, 256);
         b.apply_dabs(&[dab(32.0, 32.0, 10.0, 1.0, 0.3)], &s, clip);
         let uno = b.get(TileCoord::new(0, 0)).unwrap()[32 * 64 + 32];
-        b.apply_dabs(&vec![dab(32.0, 32.0, 10.0, 1.0, 0.3); 30], &s, clip);
+        b.apply_dabs(&[dab(32.0, 32.0, 10.0, 1.0, 0.3); 30], &s, clip);
         let muchos = b.get(TileCoord::new(0, 0)).unwrap()[32 * 64 + 32];
         assert!((19000..21000).contains(&uno), "{uno}");
         assert!(muchos > 65000, "{muchos}");
+    }
+
+    #[test]
+    fn lapiz_de_un_pixel_sin_huecos_ni_historial_redundante() {
+        let mut b = StrokeBuffer::new();
+        let mut g = TileGrid::new();
+        let puntos: Vec<_> = (0..128)
+            .map(|x| dab(x as f32, 0.0, 0.5, 1.0, 1.0))
+            .collect();
+        b.apply_dabs(&puntos, &BrushSettings::lapiz(), IRect::new(0, 0, 128, 2));
+        assert_eq!(commit_stroke(&b, &mut g, [0; 3], false).len(), 2);
+        for x in 0..128 {
+            assert_eq!(g.pixel(x, 0)[3], 255);
+            assert_eq!(g.pixel(x, 1)[3], 0);
+        }
+        assert!(commit_stroke(&b, &mut g, [0; 3], false).is_empty());
+    }
+
+    #[test]
+    fn el_borde_suave_y_el_grano_no_se_rellenan_al_repasar() {
+        let mut s = BrushSettings::aerografo();
+        s.grain = 0.8;
+        let mut b = StrokeBuffer::new();
+        let clip = IRect::new(0, 0, 128, 128);
+        let d = dab(32.5, 32.5, 20.0, 1.0, 1.0);
+        b.apply_dabs(&[d], &s, clip);
+        let antes = b.tiles.clone();
+        let a = antes[&TileCoord::new(0, 0)][32 * 64 + 42];
+        assert!((1..=32768).contains(&a));
+        b.apply_dabs(&[d; 20], &s, clip);
+        assert_eq!(antes, b.tiles);
     }
 
     #[test]

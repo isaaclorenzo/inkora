@@ -5,6 +5,45 @@ use inkora_core::Color;
 
 use crate::textos as t;
 
+/// Arrastre medido en puntos de pantalla, independiente del zoom y del DPI.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AjustePunta {
+    pub herramienta: Herramienta,
+    pub origen: egui::Pos2,
+    inicial: (f32, f32),
+    pub arrastrando: bool,
+    pub tomar_color: bool,
+}
+
+impl AjustePunta {
+    pub fn nuevo(h: Herramienta, origen: egui::Pos2, a: &BrushSettings, tomar_color: bool) -> Self {
+        Self {
+            herramienta: h,
+            origen,
+            inicial: (a.size, a.hardness),
+            arrastrando: false,
+            tomar_color,
+        }
+    }
+
+    pub fn mover(&mut self, pos: egui::Pos2, a: &mut BrushSettings) {
+        let d = pos - self.origen;
+        // Absorber el temblor de un clic y pequeños desvíos del eje elegido.
+        let delta = |x: f32| x.signum() * (x.abs() - 4.0).max(0.0);
+        let (dx, dy) = (delta(d.x), delta(d.y));
+        self.arrastrando |= dx != 0.0 || dy != 0.0;
+        a.size = (self.inicial.0 * (dx / 90.0).exp2())
+            .clamp(BrushSettings::SIZE_MIN, BrushSettings::SIZE_MAX);
+        if a.antialias() {
+            a.hardness = (self.inicial.1 + dy / 180.0).clamp(0.0, 1.0);
+        }
+    }
+
+    pub fn cancelar(self, a: &mut BrushSettings) {
+        (a.size, a.hardness) = self.inicial;
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Herramienta {
     Pincel,
@@ -97,5 +136,43 @@ impl Herramientas {
 
     pub fn intercambiar_colores(&mut self) {
         std::mem::swap(&mut self.color, &mut self.color_secundario);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arrastrar_en_dos_ejes_y_cancelar() {
+        let mut a = BrushSettings::pincel();
+        let original = a.clone();
+        let o = egui::pos2(100.0, 100.0);
+        let mut g = AjustePunta::nuevo(Herramienta::Pincel, o, &a, true);
+        g.mover(o + egui::vec2(2.0, -3.0), &mut a);
+        assert!(!g.arrastrando && g.tomar_color);
+        assert_eq!(a, original);
+        g.mover(o + egui::vec2(-94.0, 0.0), &mut a);
+        assert!(g.arrastrando);
+        assert_eq!(a.size, original.size / 2.0);
+        assert_eq!(a.hardness, original.hardness);
+        g.mover(o + egui::vec2(94.0, -94.0), &mut a);
+        assert_eq!(a.size, original.size * 2.0);
+        assert!((a.hardness - 0.3).abs() < 1e-5);
+        g.mover(o + egui::vec2(2000.0, 700.0), &mut a);
+        assert_eq!((a.size, a.hardness), (BrushSettings::SIZE_MAX, 1.0));
+        g.mover(o + egui::vec2(-2000.0, -700.0), &mut a);
+        assert_eq!((a.size, a.hardness), (BrushSettings::SIZE_MIN, 0.0));
+        g.cancelar(&mut a);
+        assert_eq!(a, original);
+    }
+
+    #[test]
+    fn lapiz_mantiene_el_borde_duro() {
+        let mut a = BrushSettings::lapiz();
+        let mut g = AjustePunta::nuevo(Herramienta::Lapiz, egui::Pos2::ZERO, &a, false);
+        g.mover(egui::pos2(94.0, -300.0), &mut a);
+        assert!(!g.tomar_color);
+        assert_eq!((a.size, a.hardness), (6.0, 1.0));
     }
 }

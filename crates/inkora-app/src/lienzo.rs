@@ -21,6 +21,7 @@ use rustc_hash::FxHashSet;
 use crate::textos as t;
 
 struct Trazo {
+    simetria: bool,
     motor: StrokeEngine,
     color: [u8; 3],
     borrar: bool,
@@ -28,6 +29,7 @@ struct Trazo {
 }
 
 pub struct Lienzo {
+    pub simetria: bool,
     pub doc: Document,
     pub historial: History,
     pub vista: Vista,
@@ -63,6 +65,7 @@ impl Lienzo {
         let siguiente_capa = doc.layers.len() as u32 + 1;
         let sucios = doc.content_tiles();
         Self {
+            simetria: false,
             doc,
             historial: History::default(),
             vista: Vista::default(),
@@ -164,6 +167,7 @@ impl Lienzo {
         self.dabs.clear();
         motor.begin(punto(p, presion), &mut self.dabs);
         self.trazo = Some(Trazo {
+            simetria: self.simetria,
             motor,
             color: [c[0], c[1], c[2]],
             borrar: ajustes.erases(),
@@ -227,6 +231,16 @@ impl Lienzo {
     fn rasterizar_con(&mut self, tr: &Trazo) {
         if self.dabs.is_empty() {
             return;
+        }
+        if tr.simetria {
+            let ancho = self.doc.width as f32;
+            for i in 0..self.dabs.len() {
+                let d = self.dabs[i];
+                let x = ancho - d.x;
+                if x != d.x {
+                    self.dabs.push(Dab { x, ..d });
+                }
+            }
         }
         self.buffer
             .apply_dabs(&self.dabs, &tr.motor.settings, self.doc.bounds());
@@ -532,5 +546,30 @@ impl egui_wgpu::CallbackTrait for PintarLienzo {
         if let Some(g) = recursos.get::<LienzoGpu>() {
             g.pintar(pase);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn simetria_en_un_solo_paso_de_historial() {
+        let mut l = Lienzo::nuevo(128, 64, Color::TRANSPARENT);
+        l.simetria = true;
+        l.empezar_trazo(
+            (12.5, 18.5),
+            1.0,
+            &BrushSettings::tinta(),
+            &PressureCurve::linear(),
+            Color::BLACK,
+        );
+        l.terminar_trazo();
+        let alfa = |l: &Lienzo, x| l.doc.active_layer().grid().pixel(x, 18)[3];
+        assert_eq!((alfa(&l, 12), alfa(&l, 115)), (255, 255));
+        l.deshacer();
+        assert_eq!((alfa(&l, 12), alfa(&l, 115)), (0, 0));
+        l.rehacer();
+        assert_eq!((alfa(&l, 12), alfa(&l, 115)), (255, 255));
     }
 }

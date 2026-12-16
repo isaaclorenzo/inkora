@@ -20,6 +20,9 @@ const INTERVALO_AUTOGUARDADO: Duration = Duration::from_secs(120);
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Accion {
     Nuevo,
+    Crear(u32, u32, bool),
+    Recuperar(usize),
+    Actualizar,
     Abrir,
     Guardar,
     GuardarComo,
@@ -203,11 +206,40 @@ impl Activa {
         let Some(a) = self.accion.take() else {
             return;
         };
-        self.lienzo.terminar_trazo();
-        self.gesto = None;
-        self.captura = crate::app::Captura::Ninguna;
+        self.interrumpir();
         match a {
             Accion::Nuevo => self.abrir_nuevo(),
+            Accion::Crear(ancho, alto, transparente) => {
+                if self.confirmar_cambios() {
+                    let papel = if transparente {
+                        inkora_core::Color::TRANSPARENT
+                    } else {
+                        inkora_core::Color::WHITE
+                    };
+                    self.lienzo = Lienzo::nuevo(ancho, alto, papel);
+                    self.auto.descartar();
+                    self.auto.reiniciar(0);
+                }
+            }
+            Accion::Recuperar(i) => {
+                if self.confirmar_cambios()
+                    && let Some(r) = self.recuperables.get(i)
+                {
+                    let ruta = r.ruta.clone();
+                    if self.abrir(&ruta, true) {
+                        self.recuperables.remove(i);
+                    }
+                }
+            }
+            Accion::Actualizar => {
+                if self.lienzo.modificado && !self.guardar(false) {
+                    return;
+                }
+                match self.actualizador.instalar() {
+                    Ok(()) => self.salir = true,
+                    Err(e) => self.error(t::M_ACTUALIZAR, &e),
+                }
+            }
             Accion::Abrir => {
                 if !self.confirmar_cambios() {
                     return;
@@ -234,7 +266,7 @@ impl Activa {
     }
 
     /// Abre un `.inkora`. Un archivo recuperado se abre como documento sin guardar.
-    pub(crate) fn abrir(&mut self, ruta: &Path, recuperado: bool) {
+    fn abrir(&mut self, ruta: &Path, recuperado: bool) -> bool {
         match inkora_io::abrir(ruta) {
             Ok((doc, guardado)) => {
                 let mut l = if recuperado {
@@ -247,12 +279,17 @@ impl Activa {
                     l.version = 1;
                     inkora_io::borrar_recuperacion(ruta);
                 }
+                self.auto.descartar();
                 self.lienzo = l;
                 self.auto
                     .reiniciar(if recuperado { 0 } else { self.lienzo.version });
                 log::info!("Abierto {}", ruta.display());
+                true
             }
-            Err(e) => self.error(t::E_ABRIR, &e),
+            Err(e) => {
+                self.error(t::E_ABRIR, &e);
+                false
+            }
         }
     }
 
@@ -314,7 +351,8 @@ impl Activa {
         // La composición y la codificación van en segundo plano: el documento
         // se clona barato (solo punteros a tiles).
         let doc = self.lienzo.doc.clone();
-        let _ = std::thread::Builder::new()
+        self.exportaciones.retain(|h| !h.is_finished());
+        let tarea = std::thread::Builder::new()
             .name("exportar".into())
             .spawn(move || {
                 let inicio = Instant::now();
@@ -339,6 +377,10 @@ impl Activa {
                     }
                 }
             });
+        match tarea {
+            Ok(h) => self.exportaciones.push(h),
+            Err(e) => self.error(t::E_EXPORTAR, &e.into()),
+        }
     }
 
     fn importar(&mut self) {

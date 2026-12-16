@@ -3,7 +3,13 @@ name: Compilar
 on:
   push:
     branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: compilar-${{ github.ref }}
@@ -30,6 +36,10 @@ jobs:
       - name: Formato
         run: cargo fmt --all --check
 
+      - name: Probar el actualizador sin red
+        shell: powershell
+        run: .\crates\inkora-app\tests\actualizar.ps1
+
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: inkora
@@ -37,8 +47,8 @@ jobs:
 
       - name: Compilar release
         run: |
-          cargo build --release -p inkora-app
-          cargo build --release -p inkora-input --example penbot
+          cargo build --locked --release -p inkora-app
+          cargo build --locked --release -p inkora-input --example penbot
 
       - name: Datos del ejecutable
         shell: pwsh
@@ -59,9 +69,33 @@ jobs:
           retention-days: 7
 
       - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
-      # Solo los crates del núcleo tienen pruebas; así no se compilan wgpu y
-      # egui otra vez en modo depuración.
       - name: Pruebas
-        run: cargo test -p inkora-core -p inkora-brush -p inkora-io
+        run: cargo test --locked --release --workspace
+
+  publicar:
+    needs: windows
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: inkora
+          path: bin
+      - name: Publicar el ejecutable verificado
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $metadata = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
+          $version = ($metadata.packages | Where-Object name -eq 'inkora-app').version
+          if ($env:GITHUB_REF_NAME -cne "v$version" -or (Get-Item bin/inkora.exe).VersionInfo.ProductVersion -ne $version) {
+            throw 'La etiqueta, Cargo y los recursos de Windows deben indicar la misma versión.'
+          }
+          gh release create "v$version" bin/inkora.exe --verify-tag --generate-notes --title "Inkora $version"

@@ -1044,7 +1044,7 @@ dependencies = [
 
 [[package]]
 name = "inkora-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "egui",
@@ -1069,7 +1069,7 @@ dependencies = [
 
 [[package]]
 name = "inkora-brush"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "inkora-core",
  "rayon",
@@ -1078,7 +1078,7 @@ dependencies = [
 
 [[package]]
 name = "inkora-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rayon",
  "rustc-hash 2.1.4",
@@ -1086,7 +1086,7 @@ dependencies = [
 
 [[package]]
 name = "inkora-input"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "windows-sys 0.61.2",
@@ -1094,7 +1094,7 @@ dependencies = [
 
 [[package]]
 name = "inkora-io"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "image",
@@ -1108,7 +1108,7 @@ dependencies = [
 
 [[package]]
 name = "inkora-render"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bytemuck",
  "inkora-core",
