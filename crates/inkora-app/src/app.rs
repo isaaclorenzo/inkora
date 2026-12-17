@@ -286,7 +286,10 @@ impl ApplicationHandler for App {
                     a.cancelar_punta();
                     a.captura = Captura::Ninguna;
                 }
-                a.boton_lienzo = None;
+                if a.boton_lienzo.take().is_some() {
+                    let (x, y) = a.cursor.unwrap_or_default();
+                    a.muestras.push(PenSample::mouse(x, y, PenPhase::Cancel));
+                }
             }
             WindowEvent::DroppedFile(ruta) => {
                 a.archivos_soltados.push(ruta.clone());
@@ -409,6 +412,7 @@ impl Activa {
         self.gesto = None;
         self.captura = Captura::Ninguna;
         self.muestras.clear();
+        self.boton_lienzo = None;
         self.dialogo = None;
         self.auto.de_emergencia(&self.lienzo);
         if self.autoprueba.is_some() {

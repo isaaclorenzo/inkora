@@ -320,8 +320,7 @@ impl Activa {
                     Lienzo::desde(doc, Some(ruta.to_path_buf()), guardado)
                 };
                 if recuperado {
-                    l.modificado = true;
-                    l.version = 1;
+                    l.marcar_modificado();
                     inkora_io::borrar_recuperacion(ruta);
                 }
                 self.poner_lienzo(l);
@@ -414,7 +413,7 @@ impl Activa {
                     inicio.elapsed().as_secs_f64() * 1000.0
                 );
                 l.ruta = Some(ruta.clone());
-                l.modificado = false;
+                l.marcar_guardado();
                 l.avisar(t::AV_GUARDADO);
                 let v = l.version;
                 self.auto.descartar();

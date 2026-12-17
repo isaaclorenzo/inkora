@@ -47,6 +47,7 @@ fn omitir(c: Comando) -> bool {
             | ExportarJpg
             | Salir
             | PantallaCompleta
+            | BuscarActualizaciones
     )
 }
 

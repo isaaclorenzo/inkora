@@ -84,6 +84,7 @@ pub struct Lienzo {
     subidos: FxHashSet<TileCoord>,
     /// Hay cambios sin guardar.
     pub modificado: bool,
+    revision_guardada: Option<u64>,
     pub simetria: bool,
     /// Aumenta con cada cambio (autoguardado y miniaturas).
     pub version: u64,
@@ -128,6 +129,7 @@ impl Lienzo {
             sucios,
             subidos: FxHashSet::default(),
             modificado: false,
+            revision_guardada: Some(0),
             simetria: false,
             version: 0,
             siguiente_capa,
@@ -153,8 +155,15 @@ impl Lienzo {
         self.version += 1;
     }
 
+    pub fn marcar_guardado(&mut self) {
+        self.modificado = false;
+        self.revision_guardada = Some(self.historial.revision());
+        self.papel_version = None;
+    }
+
     /// Para cambios que no pasan por el historial (trazados, mesas, guías).
     pub fn marcar_modificado(&mut self) {
+        self.revision_guardada = None;
         self.cambio();
     }
 
@@ -435,6 +444,7 @@ impl Lienzo {
             inkora_core::Affected::Extras => {}
         }
         self.cambio();
+        self.modificado = self.revision_guardada != Some(self.historial.revision());
     }
 
     /// Recompone todo el documento.
@@ -1921,13 +1931,13 @@ impl Lienzo {
 
     pub fn anadir_referencia(&mut self, r: Reference) {
         self.doc.references.push(r);
-        self.cambio();
+        self.marcar_modificado();
     }
 
     pub fn quitar_referencia(&mut self, i: usize) {
         if i < self.doc.references.len() {
             self.doc.references.remove(i);
-            self.cambio();
+            self.marcar_modificado();
         }
     }
 

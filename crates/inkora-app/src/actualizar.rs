@@ -63,28 +63,49 @@ pub struct Publicada {
     pub notas: String,
     /// Dirección del instalador.
     pub url: String,
+    portable: bool,
+    hash: String,
 }
 
 /// Interpreta la respuesta: la de GitHub Releases (`tag_name`, `body`,
 /// `assets`) o un JSON propio (`version`, `notas`, `url`).
-pub fn interpretar(v: &serde_json::Value) -> Result<Publicada> {
+fn interpretar(v: &serde_json::Value, portable: bool) -> Result<Publicada> {
     if let Some(tag) = v["tag_name"].as_str() {
         let version = Version::leer(tag).context("la etiqueta no tiene número de versión")?;
-        let url = v["assets"]
+        if tag != format!("v{version}")
+            || v["draft"].as_bool().unwrap_or(false)
+            || v["prerelease"].as_bool().unwrap_or(false)
+        {
+            bail!("la publicación no es estable");
+        }
+        let nombre = if portable {
+            "inkora.exe".to_owned()
+        } else {
+            format!("Inkora-{version}-instalador.exe")
+        };
+        let asset = v["assets"]
             .as_array()
             .into_iter()
             .flatten()
-            .filter_map(|a| {
-                let n = a["name"].as_str()?.to_lowercase();
-                let u = a["browser_download_url"].as_str()?;
-                (n.ends_with(".exe") && n.contains("instalador")).then(|| u.to_string())
-            })
-            .next()
-            .context("la versión publicada no trae el instalador")?;
+            .find(|a| a["name"] == nombre)
+            .context("falta la edición de Inkora correspondiente a tu instalación")?;
+        let url = asset["browser_download_url"]
+            .as_str()
+            .filter(|u| u.starts_with("https://"))
+            .context("dirección de descarga no válida")?
+            .to_owned();
+        let hash = asset["digest"]
+            .as_str()
+            .and_then(|s| s.strip_prefix("sha256:"))
+            .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+            .context("falta la suma SHA-256 de GitHub")?
+            .to_owned();
         return Ok(Publicada {
             version,
             notas: v["body"].as_str().unwrap_or("").trim().to_string(),
             url,
+            portable,
+            hash,
         });
     }
     let version = v["version"]
@@ -96,6 +117,8 @@ pub fn interpretar(v: &serde_json::Value) -> Result<Publicada> {
         version,
         notas: v["notas"].as_str().unwrap_or("").trim().to_string(),
         url,
+        portable: false,
+        hash: String::new(),
     })
 }
 
@@ -115,6 +138,9 @@ fn agente(segundos: u64) -> ureq::Agent {
 
 /// Pregunta por la última versión publicada.
 pub fn consultar(fuente: &str) -> Result<Publicada> {
+    if !fuente.starts_with("https://") {
+        bail!("la fuente de actualizaciones debe usar HTTPS");
+    }
     let mut r = agente(20)
         .get(fuente)
         .header("Accept", "application/vnd.github+json")
@@ -128,13 +154,29 @@ pub fn consultar(fuente: &str) -> Result<Publicada> {
         })?;
     let datos = r.body_mut().with_config().limit(4 << 20).read_to_vec()?;
     let v: serde_json::Value = serde_json::from_slice(&datos).context("la respuesta no es JSON")?;
-    interpretar(&v)
+    let portable = fuente == FUENTE_POR_DEFECTO
+        && !std::env::current_exe()?
+            .with_file_name("desinstalar.exe")
+            .is_file();
+    let p = interpretar(&v, portable)?;
+    if fuente == FUENTE_POR_DEFECTO
+        && !p.url.starts_with(&format!(
+            "https://github.com/isaaclorenzo/inkora/releases/download/v{}/",
+            p.version
+        ))
+    {
+        bail!("la descarga no corresponde a Inkora");
+    }
+    Ok(p)
 }
 
 /// Descarga el instalador a la carpeta temporal, contando el progreso en
 /// milésimas.
 pub fn descargar(p: &Publicada, progreso: &AtomicU32) -> Result<PathBuf> {
     use std::io::{Read, Write};
+    if !p.url.starts_with("https://") {
+        bail!("la descarga debe usar HTTPS");
+    }
     let mut r = agente(1800)
         .get(&p.url)
         .call()
@@ -145,7 +187,15 @@ pub fn descargar(p: &Publicada, progreso: &AtomicU32) -> Result<PathBuf> {
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.parse::<u64>().ok())
         .unwrap_or(0);
-    let destino = std::env::temp_dir().join(format!("Inkora-{}-instalador.exe", p.version));
+    let dir = std::env::temp_dir().join(format!(
+        "inkora-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_nanos()
+    ));
+    std::fs::create_dir(&dir)?;
+    let destino = dir.join(format!("Inkora-{}-instalador.exe", p.version));
     let parcial = destino.with_extension("descargando");
     let mut f = std::fs::File::create(&parcial)?;
     let mut lector = r.body_mut().with_config().limit(1 << 30).reader();
@@ -188,34 +238,9 @@ pub fn comprobar_instalador(ruta: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Ejecuta el instalador en silencio sobre la instalación actual y vuelve
-/// a abrir Inkora al terminar. Quien llama cierra Inkora justo después.
-pub fn aplicar(instalador: &Path) -> Result<()> {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const SIN_VENTANA: u32 = 0x0800_0000;
-        let exe = std::env::current_exe()?;
-        // `start /wait` pide permisos de administrador si el instalador los
-        // necesita; Inkora se vuelve a abrir como el usuario (no elevada).
-        let orden = format!(
-            "start \"\" /wait \"{}\" /S /actualizar & start \"\" \"{}\"",
-            instalador.display(),
-            exe.display()
-        );
-        std::process::Command::new("cmd")
-            .raw_arg("/c")
-            .raw_arg(&orden)
-            .creation_flags(SIN_VENTANA)
-            .spawn()
-            .context("no se pudo lanzar el instalador")?;
-        Ok(())
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = instalador;
-        bail!("las actualizaciones automáticas solo funcionan en Windows")
-    }
+pub(crate) enum Archivo {
+    Portable(crate::portable::Descarga),
+    Instalador(PathBuf),
 }
 
 // ───────────────────────────── Interfaz ─────────────────────────────
@@ -226,13 +251,13 @@ pub(crate) enum Estado {
     AlDia,
     Disponible(Publicada),
     Descargando(Publicada, Arc<AtomicU32>),
-    Lista(Publicada, PathBuf),
+    Lista(Publicada, Archivo),
     Error(String),
 }
 
 enum Mensaje {
     Consulta(Result<Publicada>),
-    Descarga(Publicada, Result<PathBuf>),
+    Descarga(Publicada, Result<Archivo>),
 }
 
 pub(crate) struct Actualizador {
@@ -278,7 +303,11 @@ impl Actualizador {
         self.estado = Estado::Descargando(p.clone(), progreso.clone());
         let tx = self.enviar.clone();
         std::thread::spawn(move || {
-            let r = descargar(&p, &progreso);
+            let r = if p.portable {
+                crate::portable::descargar(&p.version.to_string()).map(Archivo::Portable)
+            } else {
+                descargar(&p, &progreso).map(Archivo::Instalador)
+            };
             let _ = tx.send(Mensaje::Descarga(p, r));
         });
     }
@@ -363,19 +392,28 @@ impl Activa {
                     version,
                     notas: String::new(),
                     url: String::new(),
+                    portable: false,
+                    hash: String::new(),
                 };
-                self.actualizador.estado = Estado::Lista(p, ruta);
+                self.actualizador.estado = Estado::Lista(p, Archivo::Instalador(ruta));
             }
             Err(e) => self.actualizador.estado = Estado::Error(format!("{e:#}")),
         }
     }
 
-    fn instalar_ahora(&mut self, ruta: &Path) {
+    fn instalar_ahora(&mut self) {
         // Antes de cerrar, lo que no esté guardado.
         if !self.confirmar_cambios() {
             return;
         }
-        match aplicar(ruta) {
+        let Estado::Lista(p, archivo) = &mut self.actualizador.estado else {
+            return;
+        };
+        let resultado = match archivo {
+            Archivo::Portable(d) => crate::portable::instalar(d),
+            Archivo::Instalador(ruta) => crate::portable::instalar_paquete(ruta, &p.hash),
+        };
+        match resultado {
             Ok(()) => self.salir = true,
             Err(e) => self.actualizador.estado = Estado::Error(format!("{e:#}")),
         }
@@ -446,9 +484,10 @@ impl Activa {
                     Estado::Descargando(p, progreso) => {
                         let f = progreso.load(Ordering::Relaxed) as f32 / 1000.0;
                         ui.label(format!("Descargando Inkora {}…", p.version));
-                        ui.add(egui::ProgressBar::new(f).show_percentage().animate(true));
+                        if p.portable { ui.spinner(); ui.label("Verificando la descarga de GitHub…"); }
+                        else { ui.add(egui::ProgressBar::new(f).show_percentage().animate(true)); }
                     }
-                    Estado::Lista(p, ruta) => {
+                    Estado::Lista(p, _) => {
                         ui.label(
                             RichText::new(format!("{}  Inkora {} descargada", ic::SEAL_CHECK, p.version))
                                 .strong(),
@@ -463,7 +502,7 @@ impl Activa {
                             .button(format!("{}  Actualizar y reiniciar", ic::ROCKET_LAUNCH))
                             .clicked()
                         {
-                            accion = Some(Accion::Instalar(ruta.clone()));
+                            accion = Some(Accion::Instalar);
                         }
                     }
                     Estado::Error(e) => {
@@ -506,7 +545,7 @@ impl Activa {
             }
             Some(Accion::Archivo) => self.actualizar_desde_archivo(),
             Some(Accion::Descargar(p)) => self.actualizador.descargar(p),
-            Some(Accion::Instalar(r)) => self.instalar_ahora(&r),
+            Some(Accion::Instalar) => self.instalar_ahora(),
             None => {}
         }
     }
@@ -516,7 +555,7 @@ enum Accion {
     Buscar,
     Archivo,
     Descargar(Publicada),
-    Instalar(PathBuf),
+    Instalar,
 }
 
 fn notas(ui: &mut egui::Ui, notas: &str) {
@@ -556,18 +595,28 @@ mod tests {
             "body": "Globos nuevos",
             "assets": [
                 {"name": "notas.txt", "browser_download_url": "https://x/notas.txt"},
-                {"name": "Inkora-0.3.0-instalador.exe", "browser_download_url": "https://x/i.exe"}
+                {"name": "Inkora-0.3.0-instalador.exe", "browser_download_url": "https://x/i.exe","digest":format!("sha256:{}","a".repeat(64))},
+                {"name": "inkora.exe", "browser_download_url": "https://x/inkora.exe","digest":format!("sha256:{}","b".repeat(64))}
             ]
         });
-        let p = interpretar(&gh).unwrap();
+        let portable = interpretar(&gh, true).unwrap();
+        assert!(portable.portable);
+        assert_eq!(portable.hash, "b".repeat(64));
+        let mut mala = gh.clone();
+        mala["prerelease"] = true.into();
+        assert!(interpretar(&mala, true).is_err());
+        mala["prerelease"] = false.into();
+        mala["assets"][2]["digest"] = "".into();
+        assert!(interpretar(&mala, true).is_err());
+        let p = interpretar(&gh, false).unwrap();
         assert_eq!(p.version, Version(0, 3, 0));
         assert_eq!(p.url, "https://x/i.exe");
         assert_eq!(p.notas, "Globos nuevos");
         let sin = serde_json::json!({"tag_name": "v1.0.0", "assets": []});
-        assert!(interpretar(&sin).is_err());
+        assert!(interpretar(&sin, false).is_err());
         let propia =
             serde_json::json!({"version": "0.4.1", "url": "https://y/i.exe", "notas": "Hola"});
-        let p = interpretar(&propia).unwrap();
+        let p = interpretar(&propia, false).unwrap();
         assert_eq!(
             (p.version, p.url.as_str()),
             (Version(0, 4, 1), "https://y/i.exe")

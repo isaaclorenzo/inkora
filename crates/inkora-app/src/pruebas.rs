@@ -627,6 +627,23 @@ fn guardar_y_abrir(l: &mut Lienzo, ruta: &std::path::Path, contexto: &str) {
     assert_eq!(abierto.doc.active, l.doc.active, "{contexto}: capa activa");
 }
 
+#[test]
+fn guardar_deshacer_y_editar_otra_rama() {
+    let mut l = Lienzo::nuevo(64, 64, Color::WHITE, 300.0);
+    l.nueva_capa();
+    l.marcar_guardado();
+    l.deshacer();
+    assert!(l.modificado);
+    l.rehacer();
+    assert!(!l.modificado);
+    l.deshacer();
+    l.nueva_capa();
+    assert!(l.modificado);
+    l.nueva_capa();
+    l.deshacer();
+    assert!(l.modificado);
+}
+
 fn sesion(semilla: u64, pasos: usize) {
     cargar_fuentes();
     let mut l = Lienzo::nuevo(160, 120, Color::WHITE, 300.0);

@@ -25,6 +25,18 @@ function Test-InkoraFile([string]$path, [string]$hash) {
     }
 }
 
+function Test-InkoraSignature([string]$original, [string]$nuevo) {
+    $actual = Get-AuthenticodeSignature -LiteralPath $original
+    $firma = Get-AuthenticodeSignature -LiteralPath $nuevo
+    if ($firma.Status -ne 'Valid' -or !$firma.SignerCertificate) {
+        throw 'Windows no pudo verificar la firma digital de la nueva versión.'
+    }
+    if ($actual.Status -ne 'NotSigned' -and
+        ($actual.Status -ne 'Valid' -or $actual.SignerCertificate.Subject -cne $firma.SignerCertificate.Subject)) {
+        throw 'El editor de la actualización no coincide con el de Inkora.'
+    }
+}
+
 function Get-InkoraUpdate {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $repo = 'isaaclorenzo/inkora'
@@ -43,6 +55,7 @@ function Get-InkoraUpdate {
     Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $path -TimeoutSec 120 -UserAgent 'Inkora'
     if ((Get-Item -LiteralPath $path).Length -ne $asset.size) { throw 'Descarga incompleta.' }
     Test-InkoraFile $path $hash
+    Test-InkoraSignature $env:INKORA_EXE $path
     return "$tag $hash"
 }
 
@@ -62,12 +75,39 @@ function Set-InkoraBinary([string]$temp, [string]$exe, [string]$backup, [string]
     }
 }
 
+function Install-InkoraPackage {
+    $exe = $env:INKORA_EXE
+    $temp = $env:INKORA_TEMP
+    $parent = [Diagnostics.Process]::GetProcessById([int]$env:INKORA_PID)
+    $hash = $env:INKORA_HASH
+    if ((Get-AuthenticodeSignature -LiteralPath $exe).Status -ne 'Valid') {
+        throw 'Se necesita una instalación firmada para comprobar el editor del instalador.'
+    }
+    if (!$hash) { $hash = (Get-FileHash -LiteralPath $temp -Algorithm SHA256).Hash }
+    Test-InkoraFile $temp $hash
+    Test-InkoraSignature $exe $temp
+    [Console]::WriteLine('OK')
+    if (!$parent.WaitForExit(120000)) { throw 'Inkora sigue abierta.' }
+    try {
+        Test-InkoraFile $temp $hash
+        Test-InkoraSignature $exe $temp
+        $p = Start-Process -FilePath $temp -ArgumentList '/S','/actualizar' -Wait -PassThru -WindowStyle Hidden
+        if ($p.ExitCode -ne 0) { throw 'El instalador no terminó correctamente.' }
+    } catch {
+        Add-Type -AssemblyName System.Windows.Forms
+        [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Inkora')
+    } finally {
+        Start-Inkora $exe
+    }
+}
+
 function Install-InkoraUpdate {
     $exe = $env:INKORA_EXE
     $temp = $env:INKORA_TEMP
     $backup = "$exe.$env:INKORA_VERSION.$([guid]::NewGuid().ToString('N')).bak"
     $parent = [Diagnostics.Process]::GetProcessById([int]$env:INKORA_PID)
     Test-InkoraFile $temp $env:INKORA_HASH
+    Test-InkoraSignature $exe $temp
     [Console]::WriteLine('OK')
     try {
         if (!$parent.WaitForExit(120000)) { throw 'Inkora sigue abierta.' }

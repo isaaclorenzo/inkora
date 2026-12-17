@@ -21,12 +21,26 @@ function Invoke-WebRequest([switch]$UseBasicParsing, $Uri, $OutFile, $TimeoutSec
     [IO.File]::WriteAllText($OutFile, 'abc')
 }
 
+$env:INKORA_EXE = 'actual.exe'
+$editor = 'CN=Inkora'
+function Get-AuthenticodeSignature($LiteralPath) {
+    if ($LiteralPath -eq 'actual.exe') {
+        return @{ Status='Valid'; SignerCertificate=@{ Subject='CN=Inkora' } }
+    }
+    return @{ Status=$script:estado; SignerCertificate=@{ Subject=$script:editor } }
+}
 $destino = "$env:INKORA_TEMP.destino"
 $copia = "$env:INKORA_TEMP.copia"
 function Start-Inkora([string]$exe) {
     if ($script:fallo) { throw 'Error de inicio simulado' }
 }
 try {
+    $estado = 'NotSigned'
+    Assert-InkoraRejected { Get-InkoraUpdate }
+    $estado = 'Valid'
+    $editor = 'CN=Otro editor'
+    Assert-InkoraRejected { Get-InkoraUpdate }
+    $editor = 'CN=Inkora'
     if ((Get-InkoraUpdate) -ne "v0.10.0 $hash") { throw 'Versión nueva no detectada' }
     [IO.File]::WriteAllText($env:INKORA_TEMP, 'abd')
     Assert-InkoraRejected { Test-InkoraFile $env:INKORA_TEMP $hash }

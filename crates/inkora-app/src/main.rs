@@ -19,6 +19,7 @@ mod lienzo;
 mod manga_ui;
 mod onomatopeyas;
 mod paneles;
+mod portable;
 mod preferencias;
 #[cfg(test)]
 mod pruebas;
