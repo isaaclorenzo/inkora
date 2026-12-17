@@ -628,6 +628,47 @@ fn guardar_y_abrir(l: &mut Lienzo, ruta: &std::path::Path, contexto: &str) {
 }
 
 #[test]
+fn reabrir_editar_y_deshacer_texto_sin_rasterizar() {
+    cargar_fuentes();
+    let ruta = std::env::temp_dir().join(format!("inkora-editar-{}.ink", std::process::id()));
+    let mut l = Lienzo::nuevo(256, 160, Color::WHITE, 300.0);
+    let estilo = inkora_core::Texto {
+        familia: "Bangers".into(),
+        tam: 24.0,
+        contorno: 1.0,
+        globo: Some(inkora_core::Globo::default()),
+        ..Default::default()
+    };
+    assert!(l.editar_texto(None, estilo));
+    l.texto.as_mut().unwrap().insertar("¡Hola!");
+    l.actualizar_texto();
+    l.confirmar_texto();
+    let i = l.doc.active;
+    let original = l.doc.layers[i].texto.clone().unwrap();
+    l.guardado.guardar(&l.doc, &ruta).unwrap();
+    let (doc, guardado) = inkora_io::abrir(&ruta).unwrap();
+    let mut abierto = Lienzo::desde(doc, Some(ruta.clone()), guardado);
+    assert!(abierto.editar_texto(Some(i), Default::default()));
+    let editor = abierto.texto.as_mut().unwrap();
+    editor.seleccionar_todo();
+    editor.insertar("Viñeta 2");
+    abierto.actualizar_texto();
+    abierto.confirmar_texto();
+    let mut esperado = (*original).clone();
+    esperado.contenido = "Viñeta 2".into();
+    assert_eq!(abierto.doc.layers[i].texto.as_deref(), Some(&esperado));
+    abierto.deshacer();
+    assert!(!abierto.modificado);
+    assert_eq!(abierto.doc.layers[i].texto.as_ref(), Some(&original));
+    abierto.rehacer();
+    assert!(abierto.modificado);
+    abierto.guardado.guardar(&abierto.doc, &ruta).unwrap();
+    let (final_, _) = inkora_io::abrir(&ruta).unwrap();
+    assert_eq!(final_.layers[i].texto.as_deref(), Some(&esperado));
+    let _ = std::fs::remove_file(ruta);
+}
+
+#[test]
 fn guardar_deshacer_y_editar_otra_rama() {
     let mut l = Lienzo::nuevo(64, 64, Color::WHITE, 300.0);
     l.nueva_capa();

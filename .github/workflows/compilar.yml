@@ -2,7 +2,7 @@ name: Compilar
 
 on:
   push:
-    branches: [main, 'codex/inkora-texto-y-firma']
+    branches: [main]
     tags: ['v*']
   pull_request:
     branches: [main]
@@ -87,9 +87,77 @@ jobs:
           Get-Content $log -Tail 18
           if ($p.ExitCode -ne 0) { throw "Error de interfaz $($p.ExitCode)" }
 
-  publicar:
+  firmar:
     needs: windows
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    environment: firma-inkora
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: inkora
+          path: bin
+      - name: Validar la versión y la configuración de firma
+        shell: pwsh
+        env:
+          PERFIL: ${{ vars.INKORA_SIGN_PROFILE }}
+        run: |
+          if (!$env:PERFIL) { throw 'Falta configurar la firma pública en firma-inkora. Consulta FIRMA.md.' }
+          $metadata = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
+          $version = ($metadata.packages | Where-Object name -eq 'inkora-app').version
+          if ($env:GITHUB_REF_NAME -cne "v$version" -or (Get-Item bin/inkora.exe).VersionInfo.ProductVersion -ne $version) {
+            throw 'La etiqueta, Cargo y los recursos de Windows deben indicar la misma versión.'
+          }
+          "VERSION=$version" >> $env:GITHUB_ENV
+          if (!(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {
+            choco install nsis -y --no-progress
+          }
+      - uses: azure/login@935127ca5bb3c4b02c9c2c10060028383878f33f # v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Firmar el ejecutable antes de empaquetar
+        uses: azure/artifact-signing-action@c0ae2c1d0c1847ab81ac0ab8521bee597cfedd30 # v2
+        with:
+          endpoint: ${{ vars.INKORA_SIGN_ENDPOINT }}
+          signing-account-name: ${{ vars.INKORA_SIGN_ACCOUNT }}
+          certificate-profile-name: ${{ vars.INKORA_SIGN_PROFILE }}
+          files: ${{ github.workspace }}\bin\inkora.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      - name: Empaquetar el ejecutable firmado y las fuentes
+        shell: pwsh
+        run: |
+          $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          & $nsis /V2 "/DVERSION=$env:VERSION" "/DEXE=$PWD\bin\inkora.exe" "/DSALIDA=$PWD\bin\Inkora-$env:VERSION-instalador.exe" instalador\inkora.nsi
+          if ($LASTEXITCODE -ne 0) { throw 'No se pudo crear el instalador' }
+      - name: Firmar el instalador de Windows
+        uses: azure/artifact-signing-action@c0ae2c1d0c1847ab81ac0ab8521bee597cfedd30 # v2
+        with:
+          endpoint: ${{ vars.INKORA_SIGN_ENDPOINT }}
+          signing-account-name: ${{ vars.INKORA_SIGN_ACCOUNT }}
+          certificate-profile-name: ${{ vars.INKORA_SIGN_PROFILE }}
+          files: ${{ github.workspace }}\bin\Inkora-${{ env.VERSION }}-instalador.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inkora-firmada
+          path: bin/*.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  publicar:
+    needs: firmar
     runs-on: windows-latest
     permissions:
       contents: write
@@ -99,16 +167,22 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: inkora
+          name: inkora-firmada
           path: bin
-      - name: Publicar el ejecutable verificado
+      - name: Verificar ambas firmas y publicar
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $metadata = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
-          $version = ($metadata.packages | Where-Object name -eq 'inkora-app').version
-          if ($env:GITHUB_REF_NAME -cne "v$version" -or (Get-Item bin/inkora.exe).VersionInfo.ProductVersion -ne $version) {
-            throw 'La etiqueta, Cargo y los recursos de Windows deben indicar la misma versión.'
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $instalador = "bin/Inkora-$version-instalador.exe"
+          $editor = $null
+          foreach ($archivo in 'bin/inkora.exe', $instalador) {
+            $firma = Get-AuthenticodeSignature -LiteralPath $archivo
+            if ($firma.Status -ne 'Valid' -or !$firma.TimeStamperCertificate -or
+                ($editor -and $editor -cne $firma.SignerCertificate.Subject)) {
+              throw "Firma de publicación no válida en $archivo"
+            }
+            $editor = $firma.SignerCertificate.Subject
           }
-          gh release create "v$version" bin/inkora.exe --verify-tag --generate-notes --title "Inkora $version"
+          gh release create "v$version" bin/inkora.exe $instalador --verify-tag --notes-file NOVEDADES.md --title "Inkora $version"

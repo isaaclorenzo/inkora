@@ -1,4 +1,10 @@
-# Novedades de Inkora 0.2.0
+# Novedades de Inkora 0.3.0
+
+- **Texto editable** con la tecla `T`. Conserva el contenido, la fuente y el estilo de cada capa en los documentos `.ink`.
+- **Pincel y borrador**. Mantén `Alt` y arrastra para ajustar diámetro y dureza. Un clic izquierdo con `Alt` toma color y `Esc` revierte el ajuste.
+- **Simetría vertical** con `Mayús+M`. El espejo de la vista usa `Ctrl+Mayús+M`.
+- **Recorte, pluma, mesas de trabajo, referencias y pantalla de inicio** recuperados de la edición anterior.
+- **Actualizaciones verificadas** para la edición portable y la instalada. Se comprueban la firma del editor y la suma de GitHub.
 
 - **Globos de diálogo**: diálogo, pensamiento, grito, susurro, webtoon, cartela y radio. Se ajustan solos al texto; la cola se orienta arrastrando su punta.
 - **Onomatopeyas**: más de 50 listas para usar (también en japonés y coreano) en ocho estilos, con contorno y relieve 3D.

@@ -3,14 +3,16 @@
 Estudio de ilustración digital ligero para Windows, escrito en Rust y pensado
 de principio a fin para dibujar con tableta.
 
-> Estado: v0.2 en desarrollo. Se instala con un instalador normal (`.exe`) y
-> sus documentos son archivos `.ink` con su propio icono.
+Esta rama contiene Inkora 0.3.0 para Windows x64. Guarda en `.ink` y abre también
+los documentos `.inkora`. Para conservar las capas de texto, edita esos archivos
+con una versión que incluya la herramienta **Texto**.
 
 ## Instalar
 
-1. Descarga `Inkora-0.2.0-instalador.exe` (artefacto **inkora-instalador** de
-   la última compilación en GitHub Actions).
-2. Ábrelo y sigue el asistente. Puedes elegir:
+1. Consulta las [versiones publicadas](https://github.com/isaaclorenzo/inkora/releases).
+   A partir de 0.3.0, cada publicación estable requiere una firma reconocida
+   por Windows. Las compilaciones de prueba de Actions pueden estar sin firmar.
+2. Cuando esté disponible, abre `Inkora-0.3.0-instalador.exe`. Puedes elegir
    - asociar los archivos `.ink` con Inkora (doble clic para abrirlos y su
      icono en el Explorador),
    - crear un acceso directo en el escritorio.
@@ -18,7 +20,9 @@ de principio a fin para dibujar con tableta.
    Aplicaciones* como cualquier programa; al desinstalar pregunta si quieres
    conservar tus ajustes y pinceles propios.
 
-Para usarlo sin instalar, basta con `inkora.exe` (artefacto **inkora**).
+La edición portable usa `inkora.exe` en una carpeta donde tengas permiso
+de escritura. Para tener las fuentes incluidas, coloca `assets/fuentes`
+junto al ejecutable con el nombre `fuentes`. Se conservan las licencias.
 
 ### Actualizar sin reinstalar
 
@@ -28,15 +32,14 @@ Inkora se cierra y vuelve a abrirse solo. También mira una vez al día al
 arrancar (se desactiva en *Preferencias → Actualizaciones*), y cuando hay
 novedad aparece un botón **Versión nueva** en la barra de menús.
 
-- Las versiones salen de las *Releases* de GitHub: al subir una etiqueta
-  `v0.2.0` (por ejemplo, `git tag v0.2.0 && git push origin v0.2.0`) la
-  compilación publica sola una release con el instalador y las notas de
-  `NOVEDADES.md`.
-- Si el repositorio es **privado**, la aplicación no puede leer sus releases
-  sin contraseña. Opciones: hacer público el repositorio, publicar las
-  releases en otro sitio y poner su dirección en *Preferencias →
-  Actualizaciones* (vale la API de GitHub o un JSON con `version`, `notas` y
-  `url`), o usar **Desde un archivo…** con un instalador ya descargado.
+- La edición portable descarga el ejecutable y guarda una copia anterior.
+  La edición instalada usa el paquete con fuentes. Ambas comprueban el
+  SHA-256 de GitHub y la firma de la actualización.
+- En una instalación firmada, **Desde un archivo…** permite seleccionar un
+  instalador firmado por el mismo editor. Las fuentes personalizadas de
+  actualizaciones deben usar HTTPS.
+- La [guía de firma](FIRMA.md) explica la diferencia entre la firma de
+  desarrollo y el perfil necesario para publicar.
 
 ## Qué hace
 
@@ -210,7 +213,8 @@ novedad aparece un botón **Versión nueva** en la barra de menús.
 |---|---|
 | `B` / `E` / `G` / `Mayús+G` | Pincel / Borrador / Bote / Degradado |
 | `M` / `L` / `W` / `V` | Selección (repite: elipse) / Lazo (repite: poligonal) / Varita / Mover |
-| `I` (o `Alt` mantenido) | Cuentagotas |
+| `I` o `Alt` + clic izquierdo | Cuentagotas |
+| `Alt` + arrastrar con botón derecho, izquierdo o lápiz | Derecha agranda, izquierda reduce, arriba suaviza y abajo endurece. `Esc` cancela el ajuste |
 | `P` / `Mayús+V` | Pluma / Mesa de trabajo |
 | `T` / `C` | Texto / Recortar (`Intro` aplica, `Esc` restablece) |
 | `Ctrl+Intro` | Trazado a selección (con la Pluma) |
@@ -232,7 +236,8 @@ novedad aparece un botón **Versión nueva** en la barra de menús.
 | `Alt+Retroceso` / `Ctrl+Retroceso` | Rellenar con el color principal / secundario |
 | `Ctrl+L` / `Ctrl+U` / `Ctrl+B` / `Ctrl+I` | Niveles / Tono-saturación / Equilibrio / Invertir |
 | `Ctrl+0` / `Ctrl+1` | Ajustar a la ventana / 100 % |
-| `Mayús+M` | Espejo de la vista |
+| `Mayús+M` | Simetría vertical del trazo. Ambas mitades se deshacen juntas |
+| `Ctrl+Mayús+M` | Espejo de la vista |
 | `Tab` / `F11` | Ocultar paneles / Pantalla completa |
 | `Ctrl+K` / `F1` | Preferencias / Lista completa de atajos |
 
@@ -245,18 +250,18 @@ novedad aparece un botón **Versión nueva** en la barra de menús.
 
 ## Compilar
 
-La compilación se hace en GitHub Actions (`.github/workflows/compilar.yml`):
-cada `push` genera `inkora.exe` y el instalador como artefactos.
+GitHub Actions genera un ejecutable de prueba y valida el formato,
+el actualizador, los módulos de Rust y la interfaz de Windows.
 
 En local:
 
 ```powershell
 cargo build --release -p inkora-app
-makensis /DVERSION=0.2.0 instalador\inkora.nsi   # opcional: instalador
+makensis /DVERSION=0.3.0 instalador\inkora.nsi
 ```
 
 El ejecutable queda en `target\release\inkora.exe` y el instalador en
-`target\release\Inkora-0.2.0-instalador.exe`. Los iconos de documento y las
+`target\release\Inkora-0.3.0-instalador.exe`. Los iconos de documento y las
 imágenes del asistente se regeneran con `python3 herramientas/iconos_documento.py`.
 
 ## Estructura
